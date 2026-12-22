@@ -9,9 +9,18 @@
   let image = null, grid = null, raw = null, chart = null, yarn = 0, wantK = 0, name = 'knit', undo = [], redo = [], view = 'tilt';
 
   let msgT; const say = (t, hold) => { $('msg').textContent = t; $('msg').hidden = !t; clearTimeout(msgT); if (t && !hold) msgT = setTimeout(() => $('msg').hidden = true, 6000); };
+  // Light draws less on screen. It turns itself on for slow devices, unless you picked a setting yourself.
+  let chosen = null; try { chosen = localStorage.getItem('knit-speed'); } catch {}
+  function setSpeed(light, byHand) {
+    if (byHand) { chosen = light ? 'light' : 'full'; try { localStorage.setItem('knit-speed', chosen); } catch {} }
+    for (const b of $('speed').children) b.setAttribute('aria-pressed', (b.dataset.q === 'light') === light); K?.quality(light);
+  }
+  $('speed').addEventListener('click', e => { if (e.target.dataset.q) setSpeed(e.target.dataset.q === 'light', true); });
   let K = null;
-  try { K = Knit.create($('view'), p => { $('bar').style.transform = `scaleX(${p >= 1 ? 0 : p})`; }); } catch (e) { console.error(e); }
+  try { K = Knit.create($('view'), p => { $('bar').style.transform = `scaleX(${p >= 1 ? 0 : p})`; }, () => { if (!chosen) { setSpeed(true); say('This device was working hard, so I switched to Light. Saved images stay at full quality.'); } }); } catch (e) { console.error(e); }
   if (!K) say('This browser can’t draw the 3D view. Try a recent Chrome, Edge, Safari or Firefox with graphics acceleration on.', true);
+
+  setSpeed(chosen === 'light');
 
   // ---------- controls drawn from lists ----------
   const pct = v => Math.round(v * 100) + '%';

@@ -240,7 +240,13 @@ void main(){ vec4 c=texture(t,u)/uN; float a=clamp(c.a,0.,1.); vec3 x=a>0.?c.rgb
   const nullFS = `#version 300 es
 precision highp float; void main(){}`;
 
-  function create(canvas, onProgress) {
+  // How much work each picture takes. Saved images always use FULL.
+  const FULL = { passes: 160, shadow: 3072, dpr: 2, fuzz: 1, hair: 1, hairShadow: .35 };
+  const LIGHT = { passes: 48, shadow: 1536, dpr: 1, fuzz: .4, hair: .45, hairShadow: .15 };
+  const SLOW = 50; // milliseconds per pass above which a device counts as struggling
+
+  function create(canvas, onProgress, onSlow = () => {}) {
+    let Q = FULL;
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) return null;
     const floats = gl.getExtension('EXT_color_buffer_float'), blend32 = floats && gl.getExtension('EXT_float_blend');
@@ -276,12 +282,14 @@ precision highp float; void main(){}`;
     const quad = gl.createVertexArray(); gl.bindVertexArray(quad); buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
 
     // shadow maps
-    const SM = Math.min(3072, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-    const maps = [0, 1].map(() => {
+    let SM = 0, maps = [];
+    const makeMaps = () => { const want = Math.min(Q.shadow, gl.getParameter(gl.MAX_TEXTURE_SIZE)); if (want === SM) return; SM = want;
+      maps.forEach(m => { gl.deleteTexture(m.t); gl.deleteFramebuffer(m.f); }); maps = [0, 1].map(() => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); return { t, f };
-    });
+    }); };
+    makeMaps();
 
     // brushing layer
     const furT = gl.createTexture(); let fur = null, furDirty = false, pads = [1, 1];
@@ -334,8 +342,9 @@ precision highp float; void main(){}`;
     let batches = [], half = [1, 1], S = {}, cam = { yaw: 0, pitch: 0, dist: 100, x: 0, y: 0 };
     const FOV = 24 * Math.PI / 180;
     // chart: {cols, rows, idx, palette}; s: settings
+    let chartNow = null;
     function build(chart, s) {
-      S = s; const k = s.scale, b = s.border, cols = (chart.cols + 2 * b) * k, rows = (chart.rows + 2 * b) * k, H = s.height;
+      chartNow = chart; S = s; const k = s.scale, b = s.border, cols = (chart.cols + 2 * b) * k, rows = (chart.rows + 2 * b) * k, H = s.height;
       const pal = chart.palette.map(h => Grid.rgb(h).map(v => Math.max(.006, Grid.lin(v))));
       const at = (c, r) => { c = Math.floor(c / k) - b; r = Math.floor(r / k) - b; return pal[c < 0 || r < 0 || c >= chart.cols || r >= chart.rows ? s.edge : chart.idx[r * chart.cols + c]] || pal[0]; };
       const kinds = s.stitch === 'knit' ? ['knit'] : ['scA', 'scB'], lists = Object.fromEntries([...kinds, 'edge'].map(q => [q, []]));
@@ -350,7 +359,7 @@ precision highp float; void main(){}`;
       side(2 * Y, t => [-X, t], 0); side(2 * Y, t => [X, -t], Math.PI); side(2 * X, t => [-t, Y], Math.PI / 2); side(2 * X, t => [t, -Y], -Math.PI / 2);
       half = [X + .3, Y + .3]; pads = [(chart.cols + 2 * Brush.PAD) * k, (chart.rows + 2 * Brush.PAD) * k * H]; furDirty = true;
       batches.forEach(q => { [q.hi, q.lo, q.fz, q.hair].forEach(m => { m.bufs.forEach(z => gl.deleteBuffer(z)); gl.deleteVertexArray(m.a); }); gl.deleteBuffer(q.ib); gl.deleteBuffer(q.hb); });
-      const N = cols * rows, seg = N > 16000 ? 20 : N > 7000 ? 30 : 44, rad = N > 16000 ? 8 : N > 7000 ? 10 : 14;
+      const N = cols * rows, lite = Q === LIGHT, seg = lite ? (N > 7000 ? 16 : 22) : N > 16000 ? 20 : N > 7000 ? 30 : 44, rad = lite ? (N > 7000 ? 6 : 8) : N > 16000 ? 8 : N > 7000 ? 10 : 14;
       batches = Object.entries(lists).map(([kind, d]) => {
         const L = shapes[kind](H), ib = buf(new Float32Array(d)), sg = kind[0] === 's' ? Math.round(seg * .55) : seg, hi = tube(L, sg, rad), lo = tube(L, Math.max(10, sg >> 1), 7);
         const count = N > 16000 ? 24 : N > 7000 ? 60 : 130;
@@ -389,7 +398,7 @@ precision highp float; void main(){}`;
       gl.bindFramebuffer(gl.FRAMEBUFFER, maps[i].f); gl.viewport(0, 0, SM, SM); gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
       P.depth.use({ ...yarnU(), uVP: s.m, uS0: s.m, uS1: s.m, uTexel: 0, uEye: [0, 0, 1] });
       for (const b of batches) { gl.bindVertexArray(b.lo.a); gl.drawElementsInstanced(gl.TRIANGLES, b.lo.n, gl.UNSIGNED_INT, 0, b.n); }
-      drawHair(P.hairDepth, { ...yarnU(), uVP: s.m, uS0: s.m, uS1: s.m, uTexel: 0, uEye: V.mul(L, 1e3), uWide: hairW() / .35 }, .35);
+      drawHair(P.hairDepth, { ...yarnU(), uVP: s.m, uS0: s.m, uS1: s.m, uTexel: 0, uEye: V.mul(L, 1e3), uWide: hairW() / Q.hairShadow }, Q.hairShadow);
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     const keyDir = () => { const a = S.angle * Math.PI / 180, z = .32 + .5 * S.lift; return V.norm([Math.cos(a) * Math.sqrt(1 - z * z), Math.sin(a) * Math.sqrt(1 - z * z), z]); };
@@ -411,9 +420,9 @@ precision highp float; void main(){}`;
       [0, 1].forEach(k => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, maps[k].t); });
       P.yarn.use(U); for (const b of batches) { gl.bindVertexArray(b.hi.a); gl.drawElementsInstanced(gl.TRIANGLES, b.hi.n, gl.UNSIGNED_INT, 0, b.n); }
       gl.disable(gl.CULL_FACE);
-      if (S.fuzz > .01) { P.fuzz.use({ ...U, uLen: .5 + S.fuzz * 1.1, uWide: .009 }); for (const b of batches) { gl.bindVertexArray(b.fz.a); gl.drawElementsInstanced(gl.TRIANGLES, Math.round(b.fz.n / 24 * Math.min(1, S.fuzz * 1.2)) * 24, gl.UNSIGNED_INT, 0, b.n); } }
+      if (S.fuzz > .01) { P.fuzz.use({ ...U, uLen: .5 + S.fuzz * 1.1, uWide: .009 / Math.sqrt(Q.fuzz) }); for (const b of batches) { gl.bindVertexArray(b.fz.a); gl.drawElementsInstanced(gl.TRIANGLES, Math.round(b.fz.n / 24 * Math.min(1, S.fuzz * 1.2) * Q.fuzz) * 24, gl.UNSIGNED_INT, 0, b.n); } }
       // far away, fewer and wider hairs look the same and draw faster
-      const near = Math.min(w, h) / (2 * cam.dist * Math.tan(FOV / 2)), share = fast ? .3 : Math.max(.5, Math.min(1, near / 45));
+      const near = Math.min(w, h) / (2 * cam.dist * Math.tan(FOV / 2)), share = Q.hair * (fast ? .3 : Math.max(.5, Math.min(1, near / 45)));
       drawHair(P.hair, { ...U, uWide: hairW() / share * (fast ? .8 : 1) }, share);
       if (!clear) { P.floor.use({ ...U, uCol: Grid.rgb(S.floor).map(Grid.lin), uFloor: -.8 - S.hand * .75, uHalf: half }); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
       gl.activeTexture(gl.TEXTURE0);
@@ -427,9 +436,9 @@ precision highp float; void main(){}`;
     function show(tex, n) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); P.show.use({ t: 0, uN: n }); gl.bindTexture(gl.TEXTURE_2D, tex); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
 
     // ---------- loop ----------
-    const MAX = 160; let n = 0, dirty = true, idleAt = 0, busy = false, last = 0, per = 1;
+    let strikes = 0, n = 0, dirty = true, idleAt = 0, busy = false, last = 0, per = 1;
     function restart() { dirty = true; n = 0; idleAt = performance.now() + 140; }
-    function size() { const d = Math.min(2, devicePixelRatio || 1), w = Math.max(2, Math.round(canvas.clientWidth * d)), h = Math.max(2, Math.round(canvas.clientHeight * d)); if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; restart(); } }
+    function size() { const d = Math.min(Q.dpr, devicePixelRatio || 1), w = Math.max(2, Math.round(canvas.clientWidth * d)), h = Math.max(2, Math.round(canvas.clientHeight * d)); if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; restart(); } }
     function frame(now) {
       requestAnimationFrame(frame); if (busy || !batches.length || gl.isContextLost()) return; size();
       const w = canvas.width, h = canvas.height; targets(w, h);
@@ -437,16 +446,24 @@ precision highp float; void main(){}`;
         dirty = false; draw(T.ms || T.sceneF, w, h, -1, false);
         if (T.ms) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, T.sceneF); gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }
         show(T.scene, 1); onProgress(0); last = 0;
-      } else if (now > idleAt && n < MAX) {
+      } else if (now > idleAt && n < Q.passes) {
         if (last) { const dt = now - last; per = Math.max(1, Math.min(6, per + (dt < 24 ? 1 : dt > 45 ? -1 : 0))); } last = now;
-        for (let k = 0; k < per && n < MAX; k++) sample(n++, w, h, false);
-        if (n >= 12) show(T.sum, n); onProgress(n / MAX);
+        for (let k = 0; k < per && n < Q.passes && !dirty; k++) {
+          // time one pass for real by waiting for the graphics card; frame timing alone is fooled by background tabs
+          const time = Q === FULL && n === 3; if (time) wait(); const t = performance.now(); sample(n++, w, h, false);
+          if (time) { wait(); clock(performance.now() - t); }
+        }
+        if (n >= 12) show(T.sum, n); onProgress(n / Q.passes);
       }
     }
     requestAnimationFrame(frame);
+    const wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, T.sceneF); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, new Float32Array(4)); };
+    const clock = ms => { strikes = ms > SLOW ? strikes + 1 : 0; if (strikes >= 2) { strikes = 0; onSlow(ms); } else if (strikes) restart(); };
+    const use = q => { if (q === Q) return; Q = q; strikes = 0; makeMaps(); if (chartNow) build(chartNow, S); };
 
     return {
-      gl, cam, build, restart, set(s) { S = s; restart(); }, state: () => ({ n, max: MAX, per }),
+      quality(light) { use(light ? LIGHT : FULL); },
+      gl, cam, build, restart, set(s) { S = s; restart(); }, state: () => ({ n, max: Q.passes, per }),
       half: () => half, FOV,
       setFur(f) { fur = f; furDirty = true; restart(); },
       // screen point (0..1) to a spot on the fabric, and back
@@ -469,14 +486,14 @@ precision highp float; void main(){}`;
         restart();
       },
       // finish the picture right away instead of over many frames
-      settle(N = MAX) { size(); targets(canvas.width, canvas.height); dirty = false; for (n = 0; n < N;) sample(n++, canvas.width, canvas.height, false); n = MAX; show(T.sum, N); onProgress(1); },
+      settle(N = Q.passes) { size(); targets(canvas.width, canvas.height); dirty = false; for (n = 0; n < N;) sample(n++, canvas.width, canvas.height, false); n = Q.passes; show(T.sum, N); onProgress(1); },
       async png(long, clear, tick) {
-        busy = true; const w0 = canvas.width, h0 = canvas.height, k = Math.min(long, 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)) / Math.max(w0, h0), w = Math.round(w0 * k), h = Math.round(h0 * k), N = 140;
+        busy = true; const was = Q; use(FULL); const w0 = canvas.width, h0 = canvas.height, k = Math.min(long, 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)) / Math.max(w0, h0), w = Math.round(w0 * k), h = Math.round(h0 * k), N = 140;
         try {
           canvas.width = w; canvas.height = h; targets(w, h);
           for (let i = 0; i < N; i++) { sample(i, w, h, clear); if (i % 2) { if (i > 8) show(T.sum, i + 1); tick((i + 1) / N); await new Promise(r => setTimeout(r)); } }
           show(T.sum, N); return await new Promise((ok, no) => canvas.toBlob(b => b ? ok(b) : no(new Error('The image was too large for this device.')), 'image/png'));
-        } finally { canvas.width = w0; canvas.height = h0; busy = false; restart(); }
+        } finally { canvas.width = w0; canvas.height = h0; use(was); busy = false; restart(); }
       }
     };
   }
