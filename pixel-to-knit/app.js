@@ -4,7 +4,7 @@
     knit: { height: .88, thick: 1, ply: .32, fuzz: .65, hand: .45 },
     crochet: { height: .95, thick: 1, ply: .7, fuzz: .55, hand: .55 }
   };
-  if (window.claude) $('home').hidden = true; // the copy on claude.ai stands alone, without the menu
+  if (window.claude) $('home').hidden = $('photo').hidden = true; // the copy on claude.ai stands alone, without the menu
   let S = { stitch: 'knit', scale: 1, border: 2, edge: 0, angle: 125, lift: .45, soft: .3, floor: '#e9e4dc', size: 7, force: .7, len: .5, ...LOOK.knit };
   let image = null, grid = null, raw = null, chart = null, yarn = 0, wantK = 0, name = 'knit', undo = [], redo = [], view = 'tilt';
 
@@ -83,7 +83,7 @@
     raw = Grid.cells(image, grid);
     if (raw.cols * raw.rows > 30000) { const k = Math.sqrt(raw.cols * raw.rows / 30000); grid = { size: grid.size * k, ox: 0, oy: 0 }; raw = Grid.cells(image, grid); }
     if (Math.max(raw.cols, raw.rows) * S.scale > 170) S.scale = 1;
-    const old = !refit && chart; chart = Grid.yarns(raw, wantK); undo = []; redo = [];
+    const old = !refit && chart; chart = grid.flat && !wantK ? Grid.exact(raw) : Grid.yarns(raw, wantK); undo = []; redo = [];
     if (old && old.cols === chart.cols && old.rows === chart.rows) chart.fur = old.fur;
     const rim = {}; for (let c = 0; c < chart.cols; c++) for (const r of [0, chart.rows - 1]) { const q = chart.idx[r * chart.cols + c]; rim[q] = (rim[q] || 0) + 1; }
     for (let r = 0; r < chart.rows; r++) for (const c of [0, chart.cols - 1]) { const q = chart.idx[r * chart.cols + c]; rim[q] = (rim[q] || 0) + 1; }
@@ -193,7 +193,9 @@
 
   // ---------- start; keep work when a new version of the page arrives ----------
   const start = async d => {
-    sync(); await load(SAMPLE, 'hare.png');
+    let sent = null; // pixel art handed over by the Image to pixel art tool
+    try { sent = JSON.parse(sessionStorage.getItem('pixel-art')); sessionStorage.removeItem('pixel-art'); } catch {}
+    sync(); if (!sent || !await load(sent.src, sent.name)) await load(SAMPLE, 'hare.png');
     if (d?.chart) { S = { ...S, ...d.S }; chart = { ...d.chart, fur: Brush.fromText(d.fur) }; raw = null; sync(); refresh(); setView('tilt'); }
   };
   window.claude?.hot?.snapshot?.(() => ({ S, chart: { ...chart, fur: null }, fur: Brush.toText(chart?.fur) }));

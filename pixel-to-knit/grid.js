@@ -49,7 +49,20 @@ window.Grid = (() => {
 
   // Pixel edges repeat at a fixed spacing, so they show up as a peak at that frequency and its multiples.
   // The lowest strong peak is the pixel size.
+  // Clean pixel art (hard edges, few colours) needs no guessing: every square is one flat colour, so read it exactly.
+  const MOST = 16;
+  function flat({ data, width: w, height: h }) {
+    const px = new Uint32Array(data.buffer, data.byteOffset, w * h), seen = new Set();
+    for (const v of px) if (!seen.has(v)) { seen.add(v); if (seen.size > MOST) return 0; }
+    if (seen.size < 2) return 0;
+    const gcd = (a, b) => b ? gcd(b, a % b) : a; let g = gcd(w, h);
+    for (let x = 1; x < w && g > 1; x++) if (x % g) for (let y = 0; y < h; y++) if (px[y * w + x] !== px[y * w + x - 1]) { g = gcd(g, x); break; }
+    for (let y = 1; y < h && g > 1; y++) if (y % g) for (let x = 0; x < w; x++) if (px[y * w + x] !== px[(y - 1) * w + x]) { g = gcd(g, y); break; }
+    return Math.max(w, h) / g <= 200 ? g : 0;
+  }
+
   function detect(im) {
+    const one = flat(im); if (one) return { size: one, ox: 0, oy: 0, sure: true, flat: true };
     const { width: w, height: h } = im, ex = edges(im, false), ey = edges(im, true), L = Math.max(w, h);
     const df = .12 / L, f0 = 7 / L, mags = [];
     for (let f = f0; f <= .5; f += df) mags.push((wave(ex, f).mag + wave(ey, f).mag) / 2);
@@ -78,6 +91,12 @@ window.Grid = (() => {
     return { cols, rows, colours: out };
   }
 
+  // Keep the colours of clean pixel art just as they are, most used first.
+  function exact({ cols, rows, colours }) {
+    const n = new Map(), keys = colours.map(hex); for (const k of keys) n.set(k, (n.get(k) || 0) + 1);
+    const palette = [...n.keys()].sort((a, b) => n.get(b) - n.get(a)); return { cols, rows, palette, idx: keys.map(k => palette.indexOf(k)) };
+  }
+
   // Merge similar colours until `want` yarns remain (0 = decide automatically).
   function yarns({ cols, rows, colours }, want) {
     let g = [];
@@ -103,5 +122,5 @@ window.Grid = (() => {
     g.sort((a, b) => b.n - a.n);
     return { cols, rows, palette: g.map(q => hex(fromLab(q.c))), idx: labs.map(l => { let b = 0, bd = 9; g.forEach((q, i) => { const d = dist(q.c, l); if (d < bd) { bd = d; b = i; } }); return b; }) };
   }
-  return { read, detect, cells, yarns, hex, rgb, lin };
+  return { read, detect, cells, yarns, exact, hex, rgb, lin };
 })();

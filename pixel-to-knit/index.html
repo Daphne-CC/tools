@@ -33,6 +33,7 @@ button:disabled{opacity:.4;cursor:default}
 aside{display:flex;flex-direction:column;border-left:1px solid var(--line)}
 #panel{flex:1;overflow-y:auto;padding:18px 18px 8px}
 h1{font-size:32px;line-height:1.05;margin:0 0 12px;font-weight:700}
+p a{color:inherit}
 #home{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0 0;color:var(--dim);font-size:15px}
 #home:hover{color:var(--ink)}
 h2{font-size:18px;margin:0 0 8px;font-weight:700}
@@ -81,6 +82,7 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
     <button class="fill" id="open">Open pixel art</button>
     <input type="file" id="file" accept="image/*" hidden>
     <p>Or drop or paste an image anywhere.</p>
+    <p id="photo">Starting from a photo? <a href="../image-to-pixel-art/index.html">Turn it into pixel art first</a>.</p>
     <section>
       <h2>Stitch</h2>
       <div class="seg" id="stitch"><button data-k="knit">Knit</button><button data-k="crochet">Crochet</button></div>
