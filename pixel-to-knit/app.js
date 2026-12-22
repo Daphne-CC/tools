@@ -193,7 +193,7 @@
 
   // ---------- start; keep work when a new version of the page arrives ----------
   const start = async d => {
-    sync(); await load(SAMPLE, 'flowers.png');
+    sync(); await load(SAMPLE, 'hare.png');
     if (d?.chart) { S = { ...S, ...d.S }; chart = { ...d.chart, fur: Brush.fromText(d.fur) }; raw = null; sync(); refresh(); setView('tilt'); }
   };
   window.claude?.hot?.snapshot?.(() => ({ S, chart: { ...chart, fur: null }, fur: Brush.toText(chart?.fur) }));

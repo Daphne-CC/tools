@@ -5,6 +5,6 @@ window.TOOLS = [
     name: 'Pixel to knit',
     about: 'Turn pixel art into a 3D knitted or crocheted piece, then brush the fibres out by hand.',
     cover: 'cover.webp',
-    alt: 'A dark brown knitted square with an orange tulip, blue flowers and daffodils, some of them brushed into soft fur'
+    alt: 'A light blue knitted piece with a leaping red hare outlined in white, its head and back brushed into soft fur'
   }
 ];
