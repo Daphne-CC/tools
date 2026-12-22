@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel to knit</title>
+<meta name="claude:search" content="A tool that turns a pixel art image into a 3D render of a knitted or crocheted square. Drop in an image, pick knit or crochet, change yarn colours, repaint stitches on a chart, brush the fibres out by hand into fuzzy mohair fur, turn the fabric around and save a PNG. A large yarn render fills the screen beside a control panel. Also called a knitting pattern visualiser, stitch simulator or colourwork mockup maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#21150d);--ink:light-dark(#2a1a0e,#fbf3e6);--dim:light-dark(#6d5b4c,#c4b09c);--line:light-dark(#e2d8ce,#4a3627);--field:light-dark(#f4eee8,#352418);--on:light-dark(#2a1a0e,#fbf3e6);--onink:light-dark(#fff,#21150d);--go:#e07b2a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Gabarito,"Trebuchet MS",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 336px;grid-template-rows:minmax(0,1fr);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--field);border-radius:10px;min-height:44px;padding:0 14px}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#stage{position:relative;overflow:hidden;background:#d9d2c8}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#view:active{cursor:grabbing}
+#views{position:absolute;left:16px;bottom:16px;display:flex;gap:6px;flex-wrap:wrap}
+#views button{background:#fff;color:#2a1a0e;box-shadow:0 2px 10px #0003}
+#tools{position:absolute;left:16px;top:16px;display:flex;gap:4px;padding:4px;border-radius:14px;background:#fff;box-shadow:0 2px 10px #0003}
+#tools button{background:none;color:#2a1a0e}
+#tools button[aria-pressed=true]{background:#2a1a0e;color:#fff}
+#ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ring polygon{fill:none;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 1.5px #000)}
+#bar{position:absolute;left:0;bottom:0;height:4px;width:100%;transform-origin:0 0;transform:scaleX(0);background:var(--go)}
+#msg{position:absolute;top:80px;left:16px;right:16px;margin:auto;width:fit-content;max-width:460px;background:#2a1a0e;color:#fff;border-radius:12px;padding:12px 16px}
+#drop{position:absolute;inset:12px;border:4px dashed #fff;border-radius:18px;background:#2a1a0ecc;color:#fff;display:grid;place-items:center;font-size:28px;pointer-events:none}
+[hidden]{display:none!important}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line)}
+#panel{flex:1;overflow-y:auto;padding:18px 18px 8px}
+h1{font-size:32px;line-height:1.05;margin:0 0 12px;font-weight:700}
+#home{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0 0;color:var(--dim);font-size:15px}
+#home:hover{color:var(--ink)}
+h2{font-size:18px;margin:0 0 8px;font-weight:700}
+section{padding:16px 0;border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.fill{background:var(--on);color:var(--onink);width:100%;font-weight:500}
+p{margin:8px 0;color:var(--dim);font-size:14px}
+#chart{display:block;width:100%;border-radius:8px;cursor:crosshair;touch-action:none;image-rendering:pixelated;margin-bottom:8px}
+label.s{display:grid;grid-template-columns:1fr auto;margin-top:8px;font-size:15px}
+label.s output{color:var(--dim)}
+label.s input{grid-column:1/-1}
+input[type=range]{width:100%;height:28px;margin:0;cursor:pointer;appearance:none;-webkit-appearance:none;background:linear-gradient(var(--line),var(--line)) center/100% 4px no-repeat;border-radius:4px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--go);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--go);border:3px solid var(--bg)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--field);border-radius:12px;padding:4px}
+.seg button{background:none;border-radius:9px;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+#yarns,#floors{display:flex;flex-wrap:wrap;gap:8px}
+#yarns button,#floors button{width:44px;height:44px;padding:0;border-radius:50%;border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+#yarns button[aria-pressed=true],#floors button[aria-pressed=true]{box-shadow:0 0 0 3px var(--go)}
+#pick{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px}
+input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-radius:10px;background:none;padding:3px;cursor:pointer}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--go)}
+#save{border-top:1px solid var(--line);padding:12px 18px 16px}
+#save select{min-height:44px;border:0;border-radius:10px;background:var(--field);padding:0 10px}
+#export{background:var(--go);color:#21150d;font-weight:700;width:100%;margin-top:4px;min-height:48px}
+@media(max-width:640px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:46% minmax(0,1fr)}aside{border:0;min-height:0}#views{left:10px;bottom:12px}#tools{left:10px;top:10px}#panel{padding-inline:16px}h1{font-size:28px}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" aria-label="3D render of the fabric. Drag to turn or brush, scroll to zoom, shift-drag to move."></canvas>
+  <div id="views"><button data-v="front">Front</button><button data-v="tilt">Angled</button><button data-v="close">Close-up</button></div>
+  <div id="tools" role="group" aria-label="What dragging does"><button data-t="turn">Turn</button><button data-t="brush">Brush</button><button data-t="smooth">Smooth</button></div>
+  <svg id="ring" hidden aria-hidden="true"><polygon/></svg>
+  <div id="bar"></div>
+  <div id="msg" role="status" hidden></div>
+  <div id="drop" hidden>Drop your pixel art</div>
+</main>
+<aside>
+  <div id="panel">
+    <a id="home" href="../index.html">All tools</a>
+    <h1>Pixel to knit</h1>
+    <button class="fill" id="open">Open pixel art</button>
+    <input type="file" id="file" accept="image/*" hidden>
+    <p>Or drop or paste an image anywhere.</p>
+    <section>
+      <h2>Stitch</h2>
+      <div class="seg" id="stitch"><button data-k="knit">Knit</button><button data-k="crochet">Crochet</button></div>
+      <div id="sliders"></div>
+    </section>
+    <section>
+      <h2>Brush</h2>
+      <p>Pick Brush above the fabric, then drag the way the fibres should lie. Go over a spot again for thicker fur. Smooth lays it back down.</p>
+      <div id="brushes"></div>
+      <div class="row" style="margin-top:8px"><button id="undo2">Undo</button><button id="redo2">Redo</button></div>
+      <button id="unbrush" style="width:100%;margin-top:8px">Remove all brushing</button>
+    </section>
+    <section>
+      <h2>Yarn colours</h2>
+      <div id="yarns"></div>
+      <label id="pick"><input type="color" id="colour"> <span>Change this yarn</span></label>
+      <label class="s">Number of colours<output id="kOut"></output><input type="range" id="k" min="2" max="16" step="1"></label>
+    </section>
+    <section>
+      <h2>Chart</h2>
+      <canvas id="chart" aria-label="Stitch chart. Click to paint stitches with the selected yarn."></canvas>
+      <div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+      <p id="info"></p>
+      <label class="s">Stitches across<output id="colsOut"></output><input type="range" id="cols" min="8" max="160" step="1"></label>
+      <button id="auto" style="width:100%;margin-top:6px">Find the grid for me</button>
+    </section>
+    <section>
+      <h2>Light and table</h2>
+      <div id="floors"></div>
+      <div id="lights"></div>
+    </section>
+  </div>
+  <div id="save">
+    <div class="row"><select id="res" aria-label="Image size"><option value="2048">2048 px</option><option value="4096">4096 px</option><option value="1200">1200 px</option></select>
+    <label class="check"><input type="checkbox" id="clear">No table</label></div>
+    <button id="export">Save PNG</button>
+  </div>
+</aside>
+<script src="sample.js"></script>
+<script src="grid.js"></script>
+<script src="brush.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
