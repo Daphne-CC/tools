@@ -2,7 +2,7 @@
   const $ = i => document.getElementById(i), C = $('view');
   const S = { width: .34, power: .5, dist: .8, room: .06, haze: .25, grain: .4, hold: [.65, -.35], shapes: false };
   let map = null, photo = null, tone = .2, tint = null, name = 'light-beam', turn = 0, fine = 1;
-  const aim = { u: .3, v: .45, z: 0, tu: .3, tv: .45 }; let played = true, dirty = true;
+  const aim = { u: .3, v: .45, tu: .3, tv: .45 }; let played = true, glide = false, dirty = true;
 
   let msgT; const say = (t, hold) => { $('msg').textContent = t; $('msg').hidden = !t; clearTimeout(msgT); if (t && !hold) msgT = setTimeout(() => $('msg').hidden = true, 7000); };
   let B = null; try { B = Beam.create(C); } catch (e) { console.error(e); }
@@ -22,32 +22,65 @@
 
   // ---------- aiming ----------
   const clamp = v => Math.max(0, Math.min(1, v));
-  const point = e => { const b = C.getBoundingClientRect(); aim.tu = clamp((e.clientX - b.left) / b.width); aim.tv = clamp((e.clientY - b.top) / b.height); played = false; };
+  const point = e => { const b = C.getBoundingClientRect(); aim.tu = clamp((e.clientX - b.left) / b.width); aim.tv = clamp((e.clientY - b.top) / b.height); played = glide = false; };
   $('stage').addEventListener('pointermove', point); $('stage').addEventListener('pointerdown', point);
-  C.addEventListener('keydown', e => { const a = arrows[e.key]; if (a) { e.preventDefault(); played = false; aim.tu = clamp(aim.tu + a[0] * .03); aim.tv = clamp(aim.tv + a[1] * .03); } });
+  C.addEventListener('keydown', e => { const a = arrows[e.key]; if (a) { e.preventDefault(); played = false; glide = true; aim.tu = clamp(aim.tu + a[0] * .03); aim.tv = clamp(aim.tv + a[1] * .03); } });
   $('stage').addEventListener('wheel', e => { e.preventDefault(); S.dist = Math.max(.3, Math.min(1, S.dist + Math.max(-40, Math.min(40, e.deltaY)) * .001)); sync(); }, { passive: false });
 
-  // Where the flashlight is: held in front of the scene, off to one side, following the hand part of the way.
-  function pose() {
-    const h = map.at(aim.u, aim.v), k = aim.z / h.p[2], T = aim.z ? h.p.map(v => v * k) : h.p;
-    const A = [S.hold[0] * 1.7 + T[0] * .5, -S.hold[1] * 1.4 + T[1] * .5, .2], L = T.map((v, i) => v + (A[i] - v) * S.dist), d = T.map((v, i) => v - L[i]), l = Math.hypot(...d);
-    const c = tint, x = Math.min(c.width - 1, Math.floor(aim.u * c.width)), y = Math.min(c.height - 1, Math.floor(aim.v * c.height)), i = (y * c.width + x) * 4, lin = v => (v / 255) ** 2.2;
-    return { uL: L, uDir: d.map(v => v / l), uHit: T, uHitN: h.n, uHitC: S.shapes ? [.4, .4, .4] : [lin(c.data[i]), lin(c.data[i + 1]), lin(c.data[i + 2])], uWide: .08 + S.width * .62, uPower: 14 * S.power ** 2, uRoom: S.shapes ? .12 + S.room * .88 : S.room ** 1.6, uHaze: S.haze ** 1.5, uGrain: S.grain * 6, uTone: tone, uShapes: S.shapes };
+  // A small, soft copy of the scene for aiming. Reading single pixels here would make the beam lurch at every outline.
+  // Each cell: nearness, facing (3), colour (3), and how far to the side the light can go before something blocks it.
+  const GW = 56, F = 8; let GH, field, clearFor = '';
+  function blur(k, from, n, rad) {
+    const w = []; for (let i = -rad * 2; i <= rad * 2; i++) w.push(Math.exp(-i * i / (2 * rad * rad)));
+    for (const [dx, dy] of [[1, 0], [0, 1]]) { const src = k.slice(); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) for (let c = from; c < from + n; c++) { let a = 0, b = 0; w.forEach((g, i) => { const X = Math.max(0, Math.min(GW - 1, x + (i - rad * 2) * dx)), Y = Math.max(0, Math.min(GH - 1, y + (i - rad * 2) * dy)); a += g * src[(Y * GW + X) * F + c]; b += g; }); k[(y * GW + x) * F + c] = a / b; } }
   }
-  function size(most = 2.2e6) { const d = Math.min(2, devicePixelRatio || 1) * fine, w = C.clientWidth * d, h = C.clientHeight * d, k = Math.min(1, Math.sqrt(most / (w * h || 1))), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k)); if (W !== C.width || H !== C.height) { C.width = W; C.height = H; dirty = true; } }
+  function soften() {
+    GH = Math.max(8, Math.round(GW * map.H / map.W)); field = new Float32Array(GW * GH * F); clearFor = ''; const lin = v => (v / 255) ** 2.2, c = tint;
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const u = (x + (i + .5) / 4) / GW, v = (y + (j + .5) / 4) / GH, h = map.at(u, v), t = (Math.min(c.height - 1, Math.floor(v * c.height)) * c.width + Math.min(c.width - 1, Math.floor(u * c.width))) * 4, o = (y * GW + x) * F;
+      [1 / h.p[2], ...h.n, lin(c.data[t]), lin(c.data[t + 1]), lin(c.data[t + 2])].forEach((q, k) => { field[o + k] += q / 16; });
+    }
+    blur(field, 0, 7, 3);
+  }
+  const soft = (u, v) => {
+    const x = Math.max(0, Math.min(GW - 1.001, u * GW - .5)), y = Math.max(0, Math.min(GH - 1.001, v * GH - .5)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, o = (j * GW + i) * F, f = field;
+    return Array.from({ length: F }, (_, k) => (f[o + k] * (1 - a) + f[o + F + k] * a) * (1 - b) + (f[o + GW * F + k] * (1 - a) + f[o + GW * F + F + k] * a) * b);
+  };
+  // The flashlight is held near your eye and off to one side. "side" 0 is right at your eye, where nothing can block it.
+  const spotAt = (u, v, z) => [(u - .5) * map.ax * z, (.5 - v) * map.ay * z, z];
+  function lamp(T, side) { const z = T[2] + (.2 - T[2]) * S.dist, k = z / T[2]; return [T[0] * k + S.hold[0] * 1.35 * S.dist * side, T[1] * k - S.hold[1] * 1.1 * S.dist * side, z]; }
+  function blocked([px, py, pz], [lx, ly, lz]) {
+    const { W, H, ax, ay, data } = map;
+    for (let i = 1; i < 32; i++) { const t = (i / 32) ** 1.5, z = pz + (lz - pz) * t; if (z < .12) return false; const u = (px + (lx - px) * t) / z / ax + .5, v = .5 - (py + (ly - py) * t) / z / ay; if (u < 0 || v < 0 || u >= 1 || v >= 1) return false; const g = z - 1 / data[(Math.floor(v * H) * W + Math.floor(u * W)) * 4]; if (g > .012 + .2 * t && g < .95) return true; }
+    return false;
+  }
+  // For every place you might point at: how far to the side can the light be and still reach it? Softened, so it glides.
+  function clearance() {
+    const key = [S.dist, ...S.hold].join(); if (key === clearFor) return; clearFor = key; const raw = new Float32Array(GW * GH);
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const u = (x + .5) / GW, v = (y + .5) / GH, T = spotAt(u, v, 1 / field[(y * GW + x) * F]), P = map.at(u, v).p; let m = 1; while (m > 0 && blocked(P, lamp(T, m))) m = m > .2 ? m - 1 / 6 : 0; raw[y * GW + x] = m; }
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let m = 1; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j < 11) m = Math.min(m, raw[Math.max(0, Math.min(GH - 1, y + j)) * GW + Math.max(0, Math.min(GW - 1, x + i))]); field[(y * GW + x) * F + 7] = m; }
+    blur(field, 7, 1, 2);
+  }
+  // Everything here glides: it depends only on where the cursor is, never on where it was.
+  function pose() {
+    clearance(); const f = soft(aim.u, aim.v), T = spotAt(aim.u, aim.v, 1 / f[0]), L = lamp(T, f[7]), d = T.map((v, i) => v - L[i]), l = Math.hypot(...d), n = Math.hypot(f[1], f[2], f[3]) || 1;
+    return { uL: L, uDir: d.map(v => v / l), uHit: T, uHitN: [f[1] / n, f[2] / n, f[3] / n], uHitC: S.shapes ? [.4, .4, .4] : [f[4], f[5], f[6]], uWide: .08 + S.width * .62, uPower: 14 * S.power ** 2, uRoom: S.shapes ? .12 + S.room * .88 : S.room ** 1.6, uHaze: S.haze ** 1.5, uGrain: S.grain * 6, uTone: tone, uShapes: S.shapes };
+  }
+  function size(most = 2.2e6) { const d = Math.min(2, devicePixelRatio || 1), w = C.clientWidth * d, h = C.clientHeight * d, k = Math.min(1, Math.sqrt(most / (w * h || 1))), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k)); if (W !== C.width || H !== C.height) { C.width = W; C.height = H; dirty = true; } }
   function layout() { if (!map) return; const s = $('stage'), k = Math.min(s.clientWidth / map.W, s.clientHeight / map.H); C.style.width = map.W * k + 'px'; C.style.height = map.H * k + 'px'; dirty = true; }
   addEventListener('resize', layout);
 
   let last = 0, slow = 0, passes = 0; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function step(dt) {
     if (played && !calm) { const t = performance.now() / 1000; aim.tu = .5 + .33 * Math.sin(t * .5 - 1.2); aim.tv = .55 + .17 * Math.sin(t * .83); } // sweeps by itself until you take over
-    const k = 1 - Math.exp(-dt * 13), z = map.at(aim.u, aim.v).p[2], du = (aim.tu - aim.u) * k, dv = (aim.tv - aim.v) * k, dz = aim.z ? (z - aim.z) * (1 - Math.exp(-dt * 7)) : z;
-    aim.u += du; aim.v += dv; aim.z += dz; return Math.abs(du) + Math.abs(dv) > 2e-5 || Math.abs(dz) > 2e-4;
+    // the cursor is followed exactly; only the arrow keys, which move in steps, are eased
+    const k = glide ? 1 - Math.exp(-dt * 14) : 1, du = (aim.tu - aim.u) * k, dv = (aim.tv - aim.v) * k; aim.u += du; aim.v += dv; return Math.abs(du) + Math.abs(dv) > 2e-5;
   }
   function frame(now) {
-    requestAnimationFrame(frame); if (!map || !B || B.gl.isContextLost()) return; const dt = Math.min(.05, (now - last) / 1000), gap = now - last; last = now; size();
-    if (!step(dt) && !dirty) { slow = 0; if (passes < 32) B.draw(pose(), passes++); return; } dirty = false; B.draw(pose()); passes = 1;
-    slow = gap > 38 && gap < 250 ? slow + 1 : 0; if (slow > 14 && fine > .45) { fine *= .75; slow = 0; } // fewer pixels on slower devices
+    requestAnimationFrame(frame); if (!map || !B || B.gl.isContextLost()) return; const gap = now - last; last = now; size();
+    if (!step(Math.min(.05, gap / 1000)) && !dirty) { if (passes < 32) B.draw(pose(), passes++); return; }
+    // on slower devices the picture is drawn with fewer pixels while the light moves, and in full as soon as it rests
+    dirty = false; B.draw(pose(), 0, fine); passes = fine < 1 ? 0 : 1; if (gap < 250) slow = Math.max(0, slow + (gap > 22 ? 1 : -.5)); if (slow > 6 && fine > .5) { fine *= .8; slow = 0; }
   }
   requestAnimationFrame(frame);
 
@@ -69,7 +102,7 @@
   function show(canvas, est, far) {
     const k = 1200 / Math.max(canvas.width, canvas.height), m = Scene3D.build(est, Math.round(canvas.width * k), Math.round(canvas.height * k), far), s = fitted(canvas, 160);
     tint = s.getContext('2d').getImageData(0, 0, s.width, s.height); let a = 0; for (let i = 0; i < tint.data.length; i += 4) a += (.2126 * tint.data[i] + .7152 * tint.data[i + 1] + .0722 * tint.data[i + 2]) ** 2.2; tone = Math.max(.12, a / (tint.data.length / 4) / 255 ** 2.2);
-    photo = canvas; map = m; B?.load(canvas, m); aim.z = 0; const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
+    photo = canvas; map = m; soften(); B?.load(canvas, m); fine = 1; slow = 0; const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
     $('found').textContent = `Found ${n(m.planes.length, 'flat plane', 'flat planes')} and ${n(m.shapes, 'rounded shape', 'rounded shapes')}.${m.label.includes(98) ? ' The far background is out of the light’s reach.' : ''}`; layout(); $('save').disabled = false;
   }
   async function take(file) {
@@ -95,5 +128,5 @@
   $('save').onclick = async () => { const b = await still(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${name}-light-beam.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); };
 
   sync(); { const d = demoScene(); show(d.canvas, d.est, d.far); }
-  window.APP = { S, aim, B, take, show, sync, still, get map() { return map; }, look(u, v) { played = false; aim.u = aim.tu = u; aim.v = aim.tv = v; aim.z = 0; step(0); size(); const q = pose(); for (let i = 0; i < 24; i++) B.draw(q, i); } };
+  window.APP = { S, aim, B, take, show, sync, still, get map() { return map; }, look(u, v) { played = false; aim.u = aim.tu = u; aim.v = aim.tv = v; size(); const q = pose(); for (let i = 0; i < 24; i++) B.draw(q, i); } };
 }

@@ -37,20 +37,20 @@ void main(){
   o=vec4(r,1.);
 }`;
   const SHOW = `#version 300 es
-precision highp float; in vec2 uv0; out vec4 o; uniform sampler2D uSum;
-void main(){ vec3 c=texture(uSum,vec2(uv0.x,1.-uv0.y)).rgb; c=mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c)); o=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.); }`;
+precision highp float; in vec2 uv0; out vec4 o; uniform sampler2D uSum; uniform vec4 uPart;
+void main(){ vec3 c=texture(uSum,min(vec2(uv0.x,1.-uv0.y)*uPart.xy,uPart.zw)).rgb; c=mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c)); o=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.); }`;
   function create(canvas) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl || !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
     const prog = fs => { const P = gl.createProgram(); gl.bindAttribLocation(P, 0, 'p'); for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(P, h); }
     gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P)); return P; }, P = prog(FS), Q = prog(SHOW);
-    gl.useProgram(Q); gl.uniform1i(gl.getUniformLocation(Q, 'uSum'), 3); gl.useProgram(P);
+    gl.useProgram(Q); const part = gl.getUniformLocation(Q, 'uPart'); gl.uniform1i(gl.getUniformLocation(Q, 'uSum'), 3); gl.useProgram(P);
     const u = n => gl.getUniformLocation(P, n), at = 0; gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
     const tex = ['uPhoto', 'uMap', 'uName'].map((n, i) => { const t = gl.createTexture(); gl.uniform1i(u(n), i); return t; });
     const put = (i, min, mag, up) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); up(); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE); let ready = false;
     // several slightly shifted passes are averaged while the light rests, which smooths edges and shadows
     const sum = gl.createTexture(), fb = gl.createFramebuffer(); let sw = 0, sh = 0;
-    function sheet() { if (sw === canvas.width && sh === canvas.height) return false; sw = canvas.width; sh = canvas.height; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sum); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sw, sh, 0, gl.RGBA, gl.HALF_FLOAT, null); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sum, 0); return true; }
+    function sheet() { if (sw === canvas.width && sh === canvas.height) return false; sw = canvas.width; sh = canvas.height; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, sum); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, sw, sh, 0, gl.RGBA, gl.HALF_FLOAT, null); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sum, 0); return true; }
     const spread = (i, b) => { let f = 1, r = 0; while (i) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
     const hue = i => { const h = (i * .381966 + .07) % 1, f = n => { const k = (n + h * 12) % 12; return .6 - .19 * Math.max(-1, Math.min(k - 3, 9 - k, 1)); }; return [f(0), f(8), f(4)].map(v => Math.round(v * 255)); };
     return {
@@ -63,11 +63,12 @@ void main(){ vec3 c=texture(uSum,vec2(uv0.x,1.-uv0.y)).rgb; c=mix(c*12.92,1.055*
         gl.useProgram(P); gl.uniform2f(u('uSpan'), map.ax, map.ay); ready = true;
       },
       // n: how many passes are already in the picture
-      draw(s, n = 0) {
-        if (!ready) return; if (sheet()) n = 0; gl.useProgram(P); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.uniform3f(u('uJ'), n ? (spread(n, 2) - .5) / canvas.width : 0, n ? (spread(n, 3) - .5) / canvas.height : 0, spread(n, 5)); gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform2f(u('uSize'), Math.min(canvas.width, 1600), Math.min(canvas.height, 1600));
+      // fine: below 1 draws fewer pixels, for speed
+      draw(s, n = 0, fine = 1) {
+        if (!ready) return; if (sheet()) n = 0; gl.useProgram(P); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.uniform3f(u('uJ'), n ? (spread(n, 2) - .5) / canvas.width : 0, n ? (spread(n, 3) - .5) / canvas.height : 0, spread(n, 5)); const w = Math.round(canvas.width * fine), h = Math.round(canvas.height * fine); gl.viewport(0, 0, w, h); gl.uniform2f(u('uSize'), Math.min(canvas.width, 1600), Math.min(canvas.height, 1600));
         for (const k of ['uL', 'uDir', 'uHit', 'uHitN', 'uHitC']) gl.uniform3fv(u(k), s[k]); for (const k of ['uWide', 'uPower', 'uRoom', 'uHaze', 'uGrain', 'uTone']) gl.uniform1f(u(k), s[k]); gl.uniform1i(u('uShapes'), s.uShapes ? 1 : 0);
         if (n) { gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (n + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); } gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(Q); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(Q); gl.viewport(0, 0, canvas.width, canvas.height); gl.uniform4f(part, w / canvas.width, h / canvas.height, (w - .5) / canvas.width, (h - .5) / canvas.height); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     };
   }
