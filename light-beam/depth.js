@@ -4,7 +4,7 @@ window.Depth = (() => {
   const code = `
     import { pipeline, RawImage } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
     const MODEL = 'onnx-community/depth-anything-v2-small', revision = '4472b7362082ad9968fee890ca0f1e5aca36b93d';
-    let pipe = null, rough = false;
+    const FINE = 770; let pipe = null, rough = false;
     async function open(progress_callback) {
       let gpu = null; try { gpu = await navigator.gpu?.requestAdapter(); } catch {}
       if (gpu) try { return await pipeline('depth-estimation', MODEL, { revision, device: 'webgpu', dtype: gpu.features.has('shader-f16') ? 'fp16' : 'q4', progress_callback }); } catch (e) { console.warn(e); }
@@ -25,6 +25,7 @@ window.Depth = (() => {
         const files = {};
         pipe ||= await open(p => { if (p.status !== 'progress' || !p.total) return; files[p.file] = [p.loaded, p.total]; const v = Object.values(files); postMessage({ id, loading: v.reduce((a, b) => a + b[0], 0) / v.reduce((a, b) => a + b[1], 0) }); });
         postMessage({ id, loading: 1 });
+        if (!rough) pipe.processor.image_processor.size = { width: FINE, height: FINE }; // finer outlines than the usual 518
         const out = (await pipe(new RawImage(px, w, h, 4).rgb())).predicted_depth, [H, W] = out.dims.slice(-2), f = Float32Array.from(out.data), d = rough ? calm(f, W, H) : f;
         postMessage({ id, w: W, h: H, d }, [d.buffer]);
       } catch (e) { pipe = null; postMessage({ id, error: String(e?.message || e) }); }

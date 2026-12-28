@@ -1,6 +1,6 @@
 {
   const $ = i => document.getElementById(i), C = $('view');
-  const S = { width: .34, power: .5, dist: .8, room: .06, haze: .25, grain: .4, hold: [.65, -.35], shapes: false };
+  const S = { width: .34, power: .5, dist: .8, room: .06, haze: .15, grain: .22, soft: .35, hold: [.65, -.35], shapes: false };
   let map = null, photo = null, tone = .2, tint = null, name = 'light-beam', turn = 0, fine = 1;
   const aim = { u: .3, v: .45, tu: .3, tv: .45 }; let played = true, glide = false, dirty = true;
 
@@ -10,7 +10,7 @@
 
   // ---------- controls ----------
   const pct = v => Math.round(v * 100) + '%';
-  const SL = [['width', 'Beam width', .12, 1, .01, pct], ['power', 'Brightness', .1, 1, .01, pct], ['dist', 'Distance', .3, 1, .01, pct], ['room', 'Room light', 0, 1, .01, pct], ['haze', 'Haze in the air', 0, 1, .01, pct], ['grain', 'Surface relief', 0, 1, .01, pct]];
+  const SL = [['width', 'Beam width', .12, 1, .01, pct], ['power', 'Brightness', .1, 1, .01, pct], ['dist', 'Distance', .3, 1, .01, pct], ['soft', 'Shadow softness', 0, 1, .01, pct], ['room', 'Room light', 0, 1, .01, pct], ['haze', 'Haze in the air', 0, 1, .01, pct], ['grain', 'Surface relief', 0, 1, .01, pct]];
   $('sliders').innerHTML = SL.map(([k, t, a, b, s]) => `<label class="s">${t}<output id="${k}Out"></output><input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
   function sync() { for (const [k, , , , , f] of SL) { $(k).value = S[k]; $(k + 'Out').textContent = f(S[k]); } $('dot').style.left = (S.hold[0] * .5 + .5) * 100 + '%'; $('dot').style.top = (S.hold[1] * .5 + .5) * 100 + '%'; for (const b of $('mode').children) b.setAttribute('aria-pressed', (b.dataset.m === 'shapes') === S.shapes); dirty = true; }
   for (const [k] of SL) $(k).addEventListener('input', e => { S[k] = +e.target.value; sync(); });
@@ -50,21 +50,23 @@
   const spotAt = (u, v, z) => [(u - .5) * map.ax * z, (.5 - v) * map.ay * z, z];
   function lamp(T, side) { const z = T[2] + (.2 - T[2]) * S.dist, k = z / T[2]; return [T[0] * k + S.hold[0] * 1.35 * S.dist * side, T[1] * k - S.hold[1] * 1.1 * S.dist * side, z]; }
   function blocked([px, py, pz], [lx, ly, lz]) {
-    const { W, H, ax, ay, data } = map;
-    for (let i = 1; i < 32; i++) { const t = (i / 32) ** 1.5, z = pz + (lz - pz) * t; if (z < .12) return false; const u = (px + (lx - px) * t) / z / ax + .5, v = .5 - (py + (ly - py) * t) / z / ay; if (u < 0 || v < 0 || u >= 1 || v >= 1) return false; const g = z - 1 / data[(Math.floor(v * H) * W + Math.floor(u * W)) * 4]; if (g > .012 + .2 * t && g < .95) return true; }
+    const { W, H, ax, ay, body } = map;
+    for (let i = 1; i < 32; i++) { const t = (i / 32) ** 1.5, z = pz + (lz - pz) * t; if (z < .12) return false; const u = (px + (lx - px) * t) / z / ax + .5, v = .5 - (py + (ly - py) * t) / z / ay; if (u < 0 || v < 0 || u >= 1 || v >= 1) return false; const o = (Math.floor(v * H) * W + Math.floor(u * W)) * 2, g = z - 1 / body[o]; if (g > (.02 + .1 * t) * pz && g < body[o + 1] + .04) return true; }
     return false;
   }
   // For every place you might point at: how far to the side can the light be and still reach it? Softened, so it glides.
+  // Leaning towards the smaller distances keeps the spot lit; never going all the way to your eye keeps the shadows in view.
+  const LEAN = 2, LEAST = .25;
   function clearance() {
     const key = [S.dist, ...S.hold].join(); if (key === clearFor) return; clearFor = key; const raw = new Float32Array(GW * GH);
     for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const u = (x + .5) / GW, v = (y + .5) / GH, T = spotAt(u, v, 1 / field[(y * GW + x) * F]), P = map.at(u, v).p; let m = 1; while (m > 0 && blocked(P, lamp(T, m))) m = m > .2 ? m - 1 / 6 : 0; raw[y * GW + x] = m; }
-    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let m = 1; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j < 11) m = Math.min(m, raw[Math.max(0, Math.min(GH - 1, y + j)) * GW + Math.max(0, Math.min(GW - 1, x + i))]); field[(y * GW + x) * F + 7] = m; }
+    for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let m = 0, n = 0; for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (i * i + j * j < 11) { const v = raw[Math.max(0, Math.min(GH - 1, y + j)) * GW + Math.max(0, Math.min(GW - 1, x + i))], w = 1 / (.08 + v) ** LEAN; m += v * w; n += w; } field[(y * GW + x) * F + 7] = Math.max(LEAST, m / n); }
     blur(field, 7, 1, 2);
   }
   // Everything here glides: it depends only on where the cursor is, never on where it was.
   function pose() {
     clearance(); const f = soft(aim.u, aim.v), T = spotAt(aim.u, aim.v, 1 / f[0]), L = lamp(T, f[7]), d = T.map((v, i) => v - L[i]), l = Math.hypot(...d), n = Math.hypot(f[1], f[2], f[3]) || 1;
-    return { uL: L, uDir: d.map(v => v / l), uHit: T, uHitN: [f[1] / n, f[2] / n, f[3] / n], uHitC: S.shapes ? [.4, .4, .4] : [f[4], f[5], f[6]], uWide: .08 + S.width * .62, uPower: 14 * S.power ** 2, uRoom: S.shapes ? .12 + S.room * .88 : S.room ** 1.6, uHaze: S.haze ** 1.5, uGrain: S.grain * 6, uTone: tone, uShapes: S.shapes };
+    return { uL: L, uDir: d.map(v => v / l), uHit: T, uHitN: [f[1] / n, f[2] / n, f[3] / n], uHitC: S.shapes ? [.4, .4, .4] : [f[4], f[5], f[6]], uWide: .08 + S.width * .62, uPower: 14 * S.power ** 2, uRoom: S.shapes ? .12 + S.room * .88 : S.room ** 1.6, uHaze: S.haze ** 1.5, uGrain: S.grain * 6, uBulb: .004 + S.soft ** 1.5 * .28, uTone: tone, uShapes: S.shapes };
   }
   function size(most = 2.2e6) { const d = Math.min(2, devicePixelRatio || 1), w = C.clientWidth * d, h = C.clientHeight * d, k = Math.min(1, Math.sqrt(most / (w * h || 1))), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k)); if (W !== C.width || H !== C.height) { C.width = W; C.height = H; dirty = true; } }
   function layout() { if (!map) return; const s = $('stage'), k = Math.min(s.clientWidth / map.W, s.clientHeight / map.H); C.style.width = map.W * k + 'px'; C.style.height = map.H * k + 'px'; dirty = true; }
@@ -99,8 +101,10 @@
     }
   }
   const fitted = (im, long) => { const k = Math.min(1, long / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(2, Math.round(im.width * k)); c.height = Math.max(2, Math.round(im.height * k)); const x = c.getContext('2d', { willReadFrequently: long < 1100 }); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); return c; };
+  // far is only given for the built-in scene, whose shapes are exact and need no help from the colours
   function show(canvas, est, far) {
-    const k = 1200 / Math.max(canvas.width, canvas.height), m = Scene3D.build(est, Math.round(canvas.width * k), Math.round(canvas.height * k), far), s = fitted(canvas, 160);
+    const k = 1200 / Math.max(canvas.width, canvas.height), W = Math.round(canvas.width * k), H = Math.round(canvas.height * k), g = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    g.canvas.width = W; g.canvas.height = H; g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, W, H); const m = Scene3D.build(est, W, H, far, far ? null : g.getImageData(0, 0, W, H).data), s = fitted(canvas, 160);
     tint = s.getContext('2d').getImageData(0, 0, s.width, s.height); let a = 0; for (let i = 0; i < tint.data.length; i += 4) a += (.2126 * tint.data[i] + .7152 * tint.data[i + 1] + .0722 * tint.data[i + 2]) ** 2.2; tone = Math.max(.12, a / (tint.data.length / 4) / 255 ** 2.2);
     photo = canvas; map = m; soften(); B?.load(canvas, m); fine = 1; slow = 0; const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
     $('found').textContent = `Found ${n(m.planes.length, 'flat plane', 'flat planes')} and ${n(m.shapes, 'rounded shape', 'rounded shapes')}.${m.label.includes(98) ? ' The far background is out of the light’s reach.' : ''}`; layout(); $('save').disabled = false;
