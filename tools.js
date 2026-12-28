@@ -13,5 +13,12 @@ window.TOOLS = [
     about: 'Turn a PNG, JPG or HEIC photo into pixel art that’s ready to knit.',
     cover: 'cover.webp',
     alt: 'A painted pear, smooth on the left half and turned into chunky pixels on the right'
+  },
+  {
+    folder: 'light-beam',
+    name: 'Light beam',
+    about: 'Shine a flashlight over a photo. Its 3D shapes catch the light and cast shadows.',
+    cover: 'cover.webp',
+    alt: 'A flashlight beam crossing a dark room, lighting an orange ball, a box and a pink ring that cast long shadows'
   }
 ];
