@@ -8,6 +8,7 @@ There is nothing to install or build.
 | [Pixel to knit](pixel-to-knit) | Turns pixel art into a 3D knitted or crocheted piece. Brush the fibres out by hand, recolour the yarn, save a PNG. |
 | [Image to pixel art](image-to-pixel-art) | Turns a PNG, JPG or HEIC photo into pixel art, with a set resolution and number of colours. Sends it straight to Pixel to knit. |
 | [Light beam](light-beam) | Works out the 3D shapes and flat planes in a picture, then lets you move a flashlight over it with your cursor. |
+| [Tile shuffle](tile-shuffle) | Crops a picture if you like, then cuts it into a grid of squares, with the rows and columns you set. Shuffle all or part of it in many styles, swap pieces by hand, play it as a loop or spin it like a slot machine. Saves a PNG at full size. |
 
 HEIC photos are read by the browser itself in Safari. Other browsers load [heic-to](https://github.com/hoppergee/heic-to) (LGPL-3.0) from a CDN when it's needed.
 Light beam estimates depth with [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) (Apache-2.0), run in the browser by [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0). Both are downloaded the first time you open a picture, about 30 to 50 MB.

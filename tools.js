@@ -20,5 +20,12 @@ window.TOOLS = [
     about: 'Shine a flashlight over a photo. Its 3D shapes catch the light and cast shadows.',
     cover: 'cover.webp',
     alt: 'A flashlight beam crossing a dark room, lighting an orange ball, a box and a pink ring that cast long shadows'
+  },
+  {
+    folder: 'tile-shuffle',
+    name: 'Tile shuffle',
+    about: 'Cut a picture into squares and shuffle them by hand, in a loop, or with a slot machine button.',
+    cover: 'cover.webp',
+    alt: 'A sunflower cut into squares, whole on the left and scrambled towards the right'
   }
 ];

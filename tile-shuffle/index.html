@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tile shuffle</title>
+<meta name="description" content="Cut a picture into a grid of squares and rearrange the pieces.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#21150d);--ink:light-dark(#2a1a0e,#fbf3e6);--dim:light-dark(#6d5b4c,#c4b09c);--line:light-dark(#e2d8ce,#4a3627);--field:light-dark(#f4eee8,#352418);--on:light-dark(#2a1a0e,#fbf3e6);--onink:light-dark(#fff,#21150d);--go:#e07b2a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Gabarito,"Trebuchet MS",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 336px;grid-template-rows:minmax(0,1fr);overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--field);border-radius:10px;min-height:48px;padding:0 14px;width:100%}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+[hidden]{display:none!important}
+#stage{position:relative;overflow:hidden;background:#d9d2c8;color:#2a1a0e;padding:clamp(16px,4vw,56px);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+#stage{place-items:center}
+#view{display:block;touch-action:none;cursor:grab;box-shadow:0 6px 20px #2a1a0e40}
+#view.held{cursor:grabbing}
+#empty{width:100%;height:100%;background:none;border:4px dashed #2a1a0e55;border-radius:18px;font-size:clamp(24px,3vw,40px);font-weight:700;line-height:1.15}
+#empty:hover{border-color:#2a1a0e}
+#empty small{display:block;font-size:17px;font-weight:400;margin-top:10px}
+#msg{position:absolute;top:16px;left:16px;right:16px;margin:auto;width:fit-content;max-width:460px;background:#2a1a0e;color:#fff;border-radius:12px;padding:12px 16px}
+#drop{position:absolute;inset:12px;border:4px dashed #fff;border-radius:18px;background:#2a1a0ecc;color:#fff;display:grid;place-items:center;font-size:28px;pointer-events:none}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line)}
+#panel,#sheet{flex:1;overflow-y:auto;padding:18px}
+#home{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0 0;color:var(--dim);font-size:15px}
+#home:hover{color:var(--ink)}
+h1{font-size:32px;line-height:1.05;margin:0 0 12px;font-weight:700}
+.fill{background:var(--on);color:var(--onink);font-weight:500}
+label{display:grid;grid-template-columns:1fr auto;margin-top:24px;font-size:18px}
+output{color:var(--dim)}
+#panel p,#sheet p{color:var(--dim);margin:12px 0 0}
+.row{display:grid;grid-template-columns:repeat(3,auto);gap:8px}
+.row button{padding:0 8px}
+h2{font-size:22px;line-height:1.1;margin:32px 0 0;padding-top:22px;border-top:1px solid var(--line)}
+select{grid-column:1/-1;width:100%;min-height:48px;margin-top:6px;padding:0 40px 0 14px;border:0;border-radius:10px;cursor:pointer;appearance:none;-webkit-appearance:none;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23e07b2a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}
+option{background:var(--bg);color:var(--ink)}
+#surprise{margin-top:20px}
+#brush{grid-template-columns:repeat(3,1fr);margin-top:8px}
+#brush button{padding:0 4px}
+#view.paint{cursor:crosshair}
+#go{display:grid;grid-template-columns:1fr 112px;gap:8px 16px;align-items:center}
+#go button{grid-column:1}
+#go #spin{grid-area:1/2/3/3;width:104px;height:104px;margin:0 auto;padding:0;border-radius:50%;background:radial-gradient(circle at 50% 32%,#ff6a55,#d3261c 62%,#b31a13);color:#fff;font-size:26px;font-weight:700;box-shadow:0 8px 0 #7c0f0a,0 12px 16px #0006;transform:translateY(-4px)}
+#go #spin:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #7c0f0a,0 3px 6px #0006}
+#crop{position:relative;overflow:hidden;touch-action:none;box-shadow:0 6px 20px #2a1a0e40}
+#original{display:block;width:100%;height:100%}
+#cropBox{position:absolute;cursor:move;box-shadow:0 0 0 9999px #21150dad;background:linear-gradient(#ffffff80,#ffffff80) 33.33% 0/1px 100% no-repeat,linear-gradient(#ffffff80,#ffffff80) 66.66% 0/1px 100% no-repeat,linear-gradient(#ffffff80,#ffffff80) 0 33.33%/100% 1px no-repeat,linear-gradient(#ffffff80,#ffffff80) 0 66.66%/100% 1px no-repeat}
+#cropBox::after{content:"";position:absolute;inset:0;border:2px solid #fff;pointer-events:none}
+#cropBox:focus-visible{outline-offset:-5px}
+#cropBox i{position:absolute;width:36px;height:36px;margin:-18px;display:grid;place-items:center;z-index:1}
+#cropBox i::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--go);border:2px solid #fff}
+#cropActions{display:grid;gap:8px;margin-top:24px}
+#cropUse{background:var(--go);color:#21150d;font-weight:700}
+#cropButton{margin-top:8px}
+.win #view{animation:win .5s 3}
+@keyframes win{50%{box-shadow:0 0 0 10px #ffc83d,0 0 60px 20px #ffc83d}}
+@media(prefers-reduced-motion:reduce){.win #view{animation:none;box-shadow:0 0 0 8px #ffc83d}}
+@media(prefers-reduced-motion:no-preference){#spin{transition:transform .08s,box-shadow .08s}}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-top:24px;background:var(--field);border-radius:12px}
+.seg button{min-height:44px;border-radius:8px;background:none}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+label.check{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:12px;cursor:pointer}
+.check input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--go)}
+input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;cursor:pointer;appearance:none;-webkit-appearance:none;background:linear-gradient(var(--line),var(--line)) center/100% 4px no-repeat}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--go);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--go);border:3px solid var(--bg)}
+#out{border-top:1px solid var(--line);padding:16px 18px;display:grid;gap:8px}
+#shuffle{background:var(--go);color:#21150d;font-weight:700}
+@media(max-width:640px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:40% minmax(0,1fr)}aside{border:0;min-height:0}#panel{padding:14px 16px}h1{font-size:28px}#out{padding:12px 16px}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" tabindex="0" role="application" aria-label="Your picture in pieces. Use the arrow keys to move between pieces, and Enter to pick one up and swap it with another." hidden></canvas>
+  <div id="crop" hidden><canvas id="original"></canvas><div id="cropBox" tabindex="0" role="group" aria-label="Crop. Arrow keys move it, Shift and arrow keys resize it, Enter uses it, Escape cancels."><i data-h="0,-1" style="left:50%;top:0%;cursor:ns-resize"></i><i data-h="1,0" style="left:100%;top:50%;cursor:ew-resize"></i><i data-h="0,1" style="left:50%;top:100%;cursor:ns-resize"></i><i data-h="-1,0" style="left:0%;top:50%;cursor:ew-resize"></i><i data-h="-1,-1" style="left:0%;top:0%;cursor:nwse-resize"></i><i data-h="1,-1" style="left:100%;top:0%;cursor:nesw-resize"></i><i data-h="1,1" style="left:100%;top:100%;cursor:nwse-resize"></i><i data-h="-1,1" style="left:0%;top:100%;cursor:nesw-resize"></i></div></div>
+  <button id="empty">Drop a picture here<small>or click to choose a PNG, JPG or HEIC</small></button>
+  <div id="msg" role="status" hidden></div>
+  <div id="drop" hidden>Drop your picture</div>
+</main>
+<aside>
+  <div id="sheet" hidden>
+    <h1>Crop</h1>
+    <p>Drag the corners or edges to resize, or the middle to move. Your original picture stays untouched.</p>
+    <label>Shape<select id="ratio"><option value="free">Free</option><option value="same">Same as the original</option><option value="1:1">Square</option><option value="4:3">4:3</option><option value="3:4">3:4</option><option value="3:2">3:2</option><option value="2:3">2:3</option><option value="16:9">16:9</option><option value="9:16">9:16</option></select></label>
+    <p id="cropSize"></p>
+    <div id="cropActions"><button id="cropUse">Use this crop</button><button id="cropAll">Select the whole picture</button><button id="cropCancel">Cancel</button></div>
+  </div>
+  <div id="panel">
+    <a id="home" href="../index.html">All tools</a>
+    <h1>Tile shuffle</h1>
+    <button class="fill" id="open">Open image</button>
+    <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+    <button id="cropButton" disabled>Crop image</button>
+    <p>Drag a piece onto another to swap them, or click one and then the other.</p>
+    <label>Rows<output id="rowsOut"></output><input type="range" id="rows" min="1" max="60" step="1" value="12"></label>
+    <label>Columns<output id="colsOut"></output><input type="range" id="cols" min="1" max="60" step="1" value="16"></label>
+    <label class="check"><input type="checkbox" id="square" checked>Keep pieces square</label>
+    <label class="check" style="margin-top:0"><input type="checkbox" id="lines" checked>Show grid lines</label>
+
+    <h2>How it shuffles</h2>
+    <button id="surprise" disabled>Surprise me</button>
+    <label>Style<select id="style"><option value="any">Anywhere</option><option value="near">Swap with neighbours</option><option value="inRows">Mix inside each row</option><option value="inCols">Mix inside each column</option><option value="swapRows">Swap whole rows</option><option value="swapCols">Swap whole columns</option><option value="slideRows">Slide rows sideways</option><option value="slideCols">Slide columns up and down</option><option value="swirl">Swirl around the centre</option><option value="mirror">Mirror left to right</option><option value="flip">Flip top to bottom</option><option value="light">Sort dark to light</option><option value="hue">Sort by colour</option></select></label>
+    <label>Area<select id="area"><option value="all">Whole picture</option><option value="centre">Centre</option><option value="circle">Circle</option><option value="edges">Edges</option><option value="left">Left side</option><option value="right">Right side</option><option value="top">Top</option><option value="bottom">Bottom</option><option value="diagonal">Diagonal band</option><option value="checks">Every other piece</option><option value="patch">A new patch each time</option><option value="paint">Paint my own</option></select></label>
+    <div id="paintRow" hidden><div class="seg" id="brush" role="group" aria-label="What dragging on the picture does"><button data-b="add" aria-pressed="true">Paint</button><button data-b="erase" aria-pressed="false">Erase</button><button data-b="move" aria-pressed="false">Move</button></div><p>Drag over the pieces you want to shuffle.</p></div>
+    <label id="sizeRow">Area size<output id="sizeOut"></output><input type="range" id="size" min="10" max="90" step="5" value="50"></label>
+    <label>How many pieces<output id="amountOut"></output><input type="range" id="amount" min="5" max="100" step="5" value="100"></label>
+    <label>Move them in<select id="chunk"><option value="1">Single pieces</option><option value="2">Chunks of 2 × 2</option><option value="3">Chunks of 3 × 3</option><option value="4">Chunks of 4 × 4</option><option value="mixed">Mixed sizes</option></select></label>
+    <label>Turn pieces<select id="turn"><option value="none">Keep upright</option><option value="quarter">Quarter turns</option><option value="half">Upside down</option><option value="mirror">Mirrored</option><option value="all">Turned and mirrored</option></select></label>
+    <label>Movement<select id="motion"><option value="glide">Glide</option><option value="reels">Slot machine reels</option><option value="cut">Jump</option></select></label>
+    <label class="check"><input type="checkbox" id="fresh">Start from the whole picture each time</label>
+
+    <h2>Loop and slot machine</h2>
+    <label>New shuffle every<output id="speedOut"></output><input type="range" id="speed" min="0.4" max="6" step="0.2" value="1.4"></label>
+    <label>Comes back whole<output id="backOut"></output><input type="range" id="back" min="0" max="100" step="5" value="20"></label>
+    <label class="check"><input type="checkbox" id="vary">Change the style every time</label>
+  </div>
+  <div id="out">
+    <div id="go"><button id="shuffle" disabled>Shuffle</button><button id="play" disabled>Play loop</button><button id="spin" disabled>Spin</button></div>
+    <div class="row"><button id="undo" disabled>Undo</button><button id="reset" disabled>Put back</button><button id="save" disabled>Save PNG</button></div>
+  </div>
+</aside>
+<script src="shuffle.js"></script>
+<script src="crop.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
