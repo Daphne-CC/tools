@@ -101,15 +101,27 @@
     const l = Math.max(2, Math.min(w, h, 60 * devicePixelRatio) * .08);
     for (const [c, d] of [['#fff', l * 1.6], ['#e07b2a', l]]) { g.strokeStyle = c; g.lineWidth = d; g.strokeRect(x + l / 2, y + l / 2, w - l, h - l); }
   }
+  // The lines are drawn solid on their own sheet, then laid over the picture see-through, so crossings don't come out stronger.
+  const net = document.createElement('canvas');
+  function grid() {
+    const W = view.width, H = view.height, kind = $('lines').value, dpr = devicePixelRatio || 1, l = Math.max(1, Math.round($('lineWidth').value * dpr)), dash = $('dash').value * dpr, color = $('lineColor').value;
+    const key = [W, H, rows, cols, kind, l, dash, color].join(); if (net.key === key) return net;
+    net.key = key; net.width = W; net.height = H; const o = net.getContext('2d'); o.strokeStyle = color; o.lineWidth = l; o.lineCap = kind === 'dotted' ? 'round' : 'butt';
+    // a whole number of dashes fits each piece, so every crossing looks the same
+    const pattern = size => {
+      if (kind === 'solid') return; const step = size / Math.max(1, Math.round(size / (kind === 'dotted' ? l * 2.4 : dash * 1.8))), on = kind === 'dotted' ? .01 : step * .55;
+      o.setLineDash([on, step - on]); o.lineDashOffset = on / 2;
+    };
+    const at = (k, n, size) => line(k, n, size) - (l >> 1) + l / 2;
+    pattern(H / rows); o.beginPath(); for (let c = 1; c < cols; c++) { const x = at(c, cols, W); o.moveTo(x, 0); o.lineTo(x, H); } o.stroke();
+    pattern(W / cols); o.beginPath(); for (let r = 1; r < rows; r++) { const y = at(r, rows, H); o.moveTo(0, y); o.lineTo(W, y); } o.stroke();
+    return net;
+  }
   const painting = () => $('area').value === 'paint' && brush !== 'move';
   function draw() {
     if (!photo) return; g.clearRect(0, 0, view.width, view.height);
     if (moving) moving.paint(moving.t); else layout.forEach((v, i) => piece(g, small, v, box(i)));
-    if ($('lines').checked) {
-      g.fillStyle = '#ffffffb0'; const l = Math.max(1, Math.round(devicePixelRatio));
-      for (let c = 1; c < cols; c++) g.fillRect(line(c, cols, view.width) - (l >> 1), 0, l, view.height);
-      for (let r = 1; r < rows; r++) g.fillRect(0, line(r, rows, view.height) - (l >> 1), view.width, l);
-    }
+    if ($('lines').value !== 'off') { g.globalAlpha = $('lineAlpha').value / 100; g.drawImage(grid(), 0, 0); g.globalAlpha = 1; }
     if (hint || painting() && !playing && !moving) shade();
     if (picked >= 0) frame(box(picked));
     if (keys && document.activeElement === view) frame(box(at));
@@ -157,8 +169,9 @@
       else for (let k = first; k <= first + rows; k++) if (s[k] !== undefined) { const y = Math.round((k - pos) * h); piece(g, small, s[k], [x, y, w, Math.round((k + 1 - pos) * h) - y]); }
     }), done);
   }
+  const pace = () => $('move').value * 1000; // how long a shuffle takes to move
   function show(old, how = $('motion').value, ms, done) {
-    if (still.matches || how === 'cut') { halt(); draw(); done?.(); } else if (how === 'reels') reels(old, ms || 1600, done); else glide(old, ms);
+    if (still.matches || how === 'cut') { halt(); draw(); done?.(); } else if (how === 'reels') reels(old, ms || pace(), done); else glide(old, ms);
   }
 
   // ---------- rearrange ----------
@@ -171,7 +184,7 @@
   function mixed(o = options()) { const from = $('fresh').checked ? whole() : layout; return Shuffle.run(from, { rows, cols, ratio: photo.width / photo.height, light: tone.light, hue: tone.hue, mask }, o); }
   function shuffle() {
     stop(); const to = mixed(); if (same(to, layout)) return say($('area').value === 'paint' && !mask.includes(true) ? 'Paint over the pieces you want to shuffle first.' : 'Nothing moved. Try a bigger area, more pieces or another style.');
-    remember(); arrange(to);
+    remember(); arrange(to, undefined, pace());
   }
   $('shuffle').onclick = shuffle;
   $('surprise').onclick = () => { const s = Shuffle.surprise(); for (const k of ['style', 'area', 'chunk']) $(k).value = s[k]; $('size').value = s.size * 100; $('amount').value = s.amount * 100; labels(); shuffle(); };
@@ -181,7 +194,7 @@
   addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
 
   // ---------- loop ----------
-  let playing = false, timer = 0, misses = 0;
+  let playing = false, timer = 0, last = 0, misses = 0;
   // now and then the picture comes back together, and never much later than the slider promises
   function lucky() {
     const p = $('back').value / 100; if (!p || tidy()) return false;
@@ -193,9 +206,9 @@
     return to;
   }
   function beat() {
-    const gap = $('speed').value * 1000, home = lucky(), how = $('motion').value;
-    arrange(home ? whole() : another(), how, how === 'reels' ? gap * .85 : Math.min(600, gap * .7));
-    timer = setTimeout(beat, home ? gap * 1.8 : gap); // the whole picture stays a little longer
+    const gap = $('speed').value * 1000; last = performance.now();
+    arrange(lucky() ? whole() : another(), undefined, Math.min(pace(), gap * .9)); // a move always lands before the next one starts
+    timer = setTimeout(beat, gap);
   }
   function stop() { if (!playing) return; playing = false; clearTimeout(timer); $('play').textContent = 'Play loop'; buttons(); draw(); }
   $('play').onclick = () => { if (playing) return stop(); remember(); playing = true; $('play').textContent = 'Stop loop'; beat(); };
@@ -203,7 +216,7 @@
   // ---------- slot machine ----------
   $('spin').onclick = () => {
     if (moving?.spin) return; stop(); remember(); $('stage').classList.remove('win'); say(''); const win = lucky();
-    arrange(win ? whole() : another(), 'reels', 3200, () => { if (win) { say('Jackpot! The whole picture.'); void $('stage').offsetWidth; $('stage').classList.add('win'); } });
+    arrange(win ? whole() : another(), 'reels', $('spinTime').value * 1000, () => { if (win) { say('Jackpot! The whole picture.'); void $('stage').offsetWidth; $('stage').classList.add('win'); } });
     if (moving) moving.spin = true; // hands off until it lands
   };
 
@@ -212,12 +225,20 @@
   function labels() {
     $('rowsOut').textContent = $('rows').value; $('colsOut').textContent = $('cols').value;
     $('sizeOut').textContent = $('size').value + '%'; $('amountOut').textContent = $('amount').value + '%';
-    $('speedOut').textContent = (+$('speed').value).toFixed(1) + ' s'; $('backOut').textContent = +$('back').value ? $('back').value + '%' : 'Never';
+    for (const k of ['speed', 'move', 'spinTime']) $(k + 'Out').textContent = (+$(k).value).toFixed(1) + ' s'; $('backOut').textContent = +$('back').value ? $('back').value + '%' : 'Never';
+    $('lineAlphaOut').textContent = $('lineAlpha').value + '%'; $('lineWidthOut').textContent = $('lineWidth').value + ' px'; $('dashOut').textContent = $('dash').value + ' px';
+    $('lineRows').hidden = $('lines').value === 'off'; $('dashRow').hidden = $('lines').value !== 'dashed'; $('moveRow').hidden = $('motion').value === 'cut';
     $('sizeRow').hidden = ['all', 'checks', 'paint'].includes($('area').value); $('paintRow').hidden = $('area').value !== 'paint'; view.classList.toggle('paint', painting());
   }
   let hintT; const clearHint = () => { clearTimeout(hintT); hint = 0; };
   function peek() { labels(); if (!photo || playing || moving) return; clearHint(); if (!['all', 'patch', 'paint'].includes($('area').value)) { hint = 1; hintT = setTimeout(() => { hint = 0; draw(); }, 1400); } draw(); }
-  $('area').onchange = $('size').oninput = peek; $('amount').oninput = $('speed').oninput = $('back').oninput = labels; $('lines').onchange = draw;
+  $('area').onchange = $('size').oninput = peek; $('amount').oninput = $('spinTime').oninput = $('back').oninput = labels;
+  for (const k of ['lines', 'lineColor', 'lineAlpha', 'lineWidth', 'dash']) $(k).oninput = () => { labels(); draw(); };
+  // a new pace counts from the last shuffle, so the loop follows the slider at once
+  $('speed').oninput = () => { labels(); if (playing) { clearTimeout(timer); timer = setTimeout(beat, Math.max(0, last + $('speed').value * 1000 - performance.now())); } };
+  // reels need longer than a glide to read as rolling, until you set a time yourself
+  let timed = false; $('move').oninput = () => { timed = true; labels(); };
+  $('motion').onchange = () => { if (!timed) $('move').value = $('motion').value === 'reels' ? 1.6 : .6; labels(); };
   for (const b of $('brush').children) b.onclick = () => { brush = b.dataset.b; for (const o of $('brush').children) o.setAttribute('aria-pressed', o === b); labels(); draw(); };
 
   // ---------- by hand ----------
