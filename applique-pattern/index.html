@@ -20,7 +20,7 @@ button:disabled{opacity:.4;cursor:default}
 #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 #view:focus-visible{outline-offset:-5px}
 #view.held{cursor:grabbing}
-#view.brush{cursor:crosshair}
+#view.brush,#view.pencil,#view.smooth{cursor:crosshair}
 #view.points{cursor:default}
 #empty{position:absolute;inset:clamp(16px,4vw,56px);width:auto;background:none;border:4px dashed #2a1a0e55;border-radius:18px;font-size:clamp(24px,3vw,40px);font-weight:700;line-height:1.15}
 #empty:hover{border-color:#2a1a0e}
@@ -54,6 +54,8 @@ input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;cursor:pointe
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--go);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--go);border:3px solid var(--bg)}
 #steps{margin-top:0}
+#tool{grid-auto-columns:auto}
+#tool button{font-size:15px;padding:0 6px}
 #steps button{line-height:1.1;font-size:15px;padding:6px 2px}
 #steps b{display:block;font-size:18px;font-weight:700}
 #open{margin-top:16px}
@@ -123,16 +125,19 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
     </section>
 
     <section data-step="2" hidden>
-      <div class="seg" id="tool" role="group" aria-label="Editing tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="brush" aria-pressed="false">Brush</button><button data-t="points" aria-pressed="false">Points</button></div>
+      <div class="seg" id="tool" role="group" aria-label="Editing tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="brush" aria-pressed="false">Brush</button><button data-t="pencil" aria-pressed="false">Pencil</button><button data-t="smooth" aria-pressed="false">Smooth</button><button data-t="points" aria-pressed="false">Points</button></div>
       <p id="hint"></p>
       <div id="brushRow" hidden>
         <div class="seg" id="mode" role="group" aria-label="What the brush does"><button data-m="add" aria-pressed="true">Add</button><button data-m="erase" aria-pressed="false">Erase</button></div>
-        <label>Brush size<output id="brushOut"></output><input type="range" id="brush" min="1" max="80" step="1" value="12"></label>
+        <label>Size<output id="brushOut"></output><input type="range" id="brush" min="1" max="80" step="1" value="12"></label>
       </div>
+      <label id="steadyRow" hidden>Smooth as you draw<output id="steadyOut"></output><input type="range" id="steady" min="0" max="10" step="1" value="4"></label>
+      <label class="check" id="linkRow" hidden><input type="checkbox" id="link" checked>Shapes sharing the edge follow</label>
       <h3 id="count"></h3>
       <label id="fabRow">Colour<select id="fab"></select></label>
       <div id="acts">
         <div class="row"><button id="copy">Duplicate</button><button id="away">Delete</button></div>
+        <p id="keys"></p>
         <button class="wide" id="joinUp">Join into one shape</button>
         <button class="wide" id="melt">Blend into its surroundings</button>
       </div>
@@ -147,10 +152,11 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
       <p id="sizeNote"></p>
       <label>Method<select id="method"><option value="fusible">Iron-on (fusible web)</option><option value="turned">Turned edge, 6 mm seam</option><option value="laser">Cutting machine</option></select></label>
       <label>Paper<select id="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>
+      <label class="size">Fabric roll width, cm<input type="number" id="roll" min="30" max="400" step="1" value="110" inputmode="decimal"></label>
       <label>Tuck under<output id="tuckOut"></output><input type="range" id="tuck" min="0" max="15" step="1" value="6"></label>
       <p>How far pieces run under the ones on top of them.</p>
       <div id="tiny" hidden><h2>Small pieces</h2><p></p><button class="wide" id="blendTiny">Blend in the small ones</button></div>
-      <h2>Fabrics</h2>
+      <h2>Fabric needed</h2>
       <ol class="list" id="cloth"></ol>
     </section>
   </div>

@@ -57,8 +57,22 @@ const Pattern = (() => {
     [...D.pieces].sort((p, q) => p.n - q.n).forEach(p => s.lines(p.hidden, { stroke: '#666666', lw: .5, dash: [3, 3], dx, dy })); [...D.pieces].sort((p, q) => p.n - q.n).forEach(p => s.text(p.x + dx, p.y + dy, p.id, Math.max(4.5, Math.min(16, p.r * 1.7)), { bold: true, centre: true }));
   }
   const five = v => Math.ceil((v + 20) / 50) * 5; // mm to cm, with a margin, in steps of 5
-  function fabric(items) {
-    return [...new Set(items.map(t => t.layer))].map(layer => { const its = items.filter(t => t.layer === layer), W = Math.max(...its.map(t => t.w), Math.min(500, 1.3 * Math.sqrt(its.reduce((s, t) => s + t.w * t.h, 0)))), [p] = shelves(its, W, Infinity, 10); return { layer, n: its.length, w: five(Math.max(...p.put.map(([t, x]) => x + t.w))), h: five(p.used) }; });
+  // How much of each fabric to get, all its layers together and the background first. roll: width of the fabric in the shop, in cm.
+  // Pieces are laid out the way they are sewn, 1 cm apart, so the weave runs the same way in all of them. off: cm to buy from the roll.
+  function fabric(D, items, roll) {
+    const usable = roll * 10 - 20, rect = (w, h) => { const a = five(w), b = five(h), fit = [[a, b], [b, a]].filter(q => q[0] <= roll).map(q => q[1]); return { w: a, h: b, off: fit.length ? Math.min(...fit) : 0 }; };
+    return [{ name: D.ground, hex: D.back, ground: true, n: 0, letters: [], ...rect(D.W, D.H) }, ...[...new Set(items.map(t => t.layer.fab))].map(fab => {
+      const its = items.filter(t => t.layer.fab === fab), least = Math.max(...its.map(t => t.w)), lay = W => { const [p] = shelves(its, W, Infinity, 10), w = five(Math.max(...p.put.map(([t, x]) => x + t.w))), h = five(p.used); return { w, h }; };
+      const cost = q => q.w * q.h * (1 + .15 * Math.max(q.w / q.h, q.h / q.w)); // small, but not a long thin strip
+      let best = null; for (let i = 0; i <= 12; i++) { const q = lay(least + Math.max(0, usable - least) * i / 12); if (!best || cost(q) < cost(best)) best = q; }
+      return { name: fab.name, hex: fab.hex, n: its.length, letters: [...new Set(its.map(t => t.layer.letter))], ...best, off: least <= usable ? lay(usable).h : 0 };
+    })];
+  }
+  const amount = (f, roll) => `${f.w} x ${f.h} cm` + (f.off ? `, or ${f.off} cm off a ${roll} cm roll` : `. Wider than a ${roll} cm roll`);
+  // Writes the list and returns where it ends.
+  function shopping(s, x, y, list, roll) {
+    s.text(x, y, 'Fabric needed', 11, { bold: true }); for (const f of list) { y += 5.6; s.box(x, y - 3, 6, 7, { fill: f.hex, lw: .3 }); s.text(x + 8.5, y, f.ground ? `Background: ${f.name}` : `${f.name}: ${f.n} piece${f.n === 1 ? '' : 's'}, layer${f.letters.length > 1 ? 's' : ''} ${f.letters.join(', ')}`, 9.5, { bold: true }); s.text(x + 8.5, y += 4.2, amount(f, roll), 9.5); }
+    s.text(x, y += 6.5, 'Rounded up, with 1 cm between pieces.', 8.5, { color: '#333333' }); return y;
   }
   const STEPS = {
     fusible: ['Print one page and measure the test square. If it is wrong, turn off "fit to page".', 'Tape tiled pages so the crosses line up (1 cm overlap). Blank pages are left out.', 'Trace each template onto the PAPER side of fusible web. They are already mirrored.', 'Cut the web roughly, iron it to the WRONG side of the fabric, then cut on the solid line.', 'Put the placement guide under a see-through non-stick pressing sheet and build from layer A up.', 'Pink dashes show the edge of the shape below. After fusing, trim the extra fabric flush there.', 'Fuse to the background, add stabiliser behind it, then stitch every edge.'],
@@ -74,8 +88,7 @@ const Pattern = (() => {
     const c = page('Overview'), k = Math.min(85 / D.W, 112 / D.H), small = r => Vector.map(r, ([x, y]) => [x * k + 12, y * k + 12]);
     c.box(12, 12, D.W * k, D.H * k, { fill: D.back, lw: .4 }); [...D.pieces].sort((p, q) => p.n - q.n).forEach(p => c.shape(p.rings.map(small), { fill: p.layer.hex, stroke: null }));
     let y = 20; const x = 104; c.text(x, y, o.title, Math.min(20, 20 * (A - x - 12) / wide(o.title, 20, true)), { bold: true }); c.text(x, y += 9, `Finished size ${(D.W / 10).toFixed(1)} x ${(D.H / 10).toFixed(1)} cm`, 11); c.text(x, y += 6, `Method: ${NAMES[o.method]}, ${items.length} piece${items.length === 1 ? '' : 's'}`, 11);
-    c.text(x, y += 11, 'Fabric, bottom layer first', 11, { bold: true }); c.text(x, y += 6, `Background: ${five(D.W)} x ${five(D.H)} cm`, 9.5);
-    fabric(items).forEach(f => { y += 5.2; c.box(x, y - 3.2, 4, 4, { fill: f.layer.hex, lw: .3 }); c.text(x + 6, y, `${f.layer.letter}  ${f.layer.name}: ${f.w} x ${f.h} cm, ${f.n} piece${f.n === 1 ? '' : 's'}`, 9.5); });
+    y = shopping(c, x, y + 11, fabric(D, items, o.roll), o.roll);
     y = Math.max(y + 6, 92); c.box(x, y, 30, 30); c.text(x + 15, y + 15, '3 x 3 cm', 9, { bold: true, centre: true }); y = Math.max(138, y + 42); c.text(12, y, 'How to use it', 14, { bold: true });
     STEPS[o.method].forEach((t, i) => { c.text(12, y += 8, `${i + 1}.`, 10, { bold: true }); let l = ''; for (const w of t.split(' ')) { if (wide(`${l} ${w}`, 10) > A - 34) { c.text(19, y, l, 10); y += 5; l = w; } else l = l ? `${l} ${w}` : w; } c.text(19, y, l, 10); });
     // big drawings run over several sheets with a 1 cm overlap
@@ -100,8 +113,9 @@ const Pattern = (() => {
   }
   function shop(D, o, items) {
     const a = new Sheet(Math.max(D.W + 40, 260), D.H + 60); guide(a, D, 20, 40); a.text(20, 20, 'Placement guide, full size, face up', 18, { bold: true }); a.text(20, 29, `Print at 100%. Outer line = ${(D.W / 10).toFixed(1)} x ${(D.H / 10).toFixed(1)} cm. Grey dashes = hidden under a higher piece.`, 11);
-    const W = Math.max(860, 260, ...items.map(t => t.w)), [p] = shelves(items, W, Infinity), b = new Sheet(W + 40, p.used + 70); p.put.forEach(([t, x, y]) => template(b, t, 20 + x, 50 + y));
+    const W = Math.max(860, 260, ...items.map(t => t.w)), [p] = shelves(items, W, Infinity), list = fabric(D, items, o.roll), b = new Sheet(W + 40, p.used + 90 + 10 * list.length); p.put.forEach(([t, x, y]) => template(b, t, 20 + x, 50 + y));
     b.text(20, 20, `Templates, full size, ${o.method === 'fusible' ? 'mirrored for fusible web' : 'face up'}`, 18, { bold: true }); b.text(20, 29, 'Cut on solid lines. See page 1 of the home PDF for the steps.', 11); b.box(W - 80, 34, 100, 10); b.text(W - 30, 39, 'this box is 10 x 1 cm', 11, { bold: true, centre: true });
+    shopping(b, 20, p.used + 66, list, o.roll);
     return write(`${o.title}, full size`, [a, b]);
   }
   // One group per fabric, laid out one under the other, in real millimetres.

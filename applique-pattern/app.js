@@ -25,7 +25,7 @@
     if (!file) return; const mine = ++opened; say('');
     try {
       const pic = await decode(file); if (mine !== opened) return; say('Tracing the picture…', true); await breathe(); if (mine !== opened) return;
-      im = Trace.read(pic); name = (file.name || 'pattern').replace(/\.[^.]+$/, ''); doc = null; past = []; future = []; picked = []; point = cloth = null; stroke = null; sliding = false;
+      im = Trace.read(pic); name = (file.name || 'pattern').replace(/\.[^.]+$/, ''); doc = null; past = []; future = []; picked = []; point = cloth = clip = null; stroke = null; sliding = false;
       $('empty').hidden = $('intro').hidden = true; view.hidden = $('bar').hidden = $('out').hidden = false; $$('.ready').forEach(e => e.hidden = false);
       find(true); go(1); fit(); say('');
     } catch (e) {
@@ -38,7 +38,8 @@
   addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
   addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').hidden = true; });
   addEventListener('drop', e => { e.preventDefault(); $('drop').hidden = true; take(e.dataTransfer.files[0]); });
-  addEventListener('paste', e => { const f = [...e.clipboardData.files][0]; if (f) take(f); });
+  addEventListener('paste', e => { const f = [...e.clipboardData.files][0]; pastedAt = Date.now(); if (f) take(f); else if (!typing(e.target)) { e.preventDefault(); paste(); } });
+  const typing = t => /^(text|number)$/.test(t?.type) || !!t?.isContentEditable;
 
   // ---------- steps and history ----------
   function go(n) { step = n; stroke = null; $$('[data-step]').forEach(e => e.hidden = +e.dataset.step !== n); for (const b of $('steps').children) { b.setAttribute('aria-pressed', +b.dataset.s === n); b.disabled = !doc; } $('panel').scrollTop = 0; refresh(); }
@@ -99,7 +100,19 @@
       return el('li', {}, i, el('span', {}, `${l.letter}  ${l.fabs.map(f => f.name).join(', ')}`, el('small', { textContent: many(l.mine.length, 'shape') + (here && here < n ? `, ${here} chosen` : '') })), n ? el('button', { textContent: here === n ? 'Here' : 'Move here', disabled: here === n, data: `l${l.v}`, label: `Move to layer ${l.letter}`, onclick: () => relayer(l.v) }) : el('button', { textContent: 'Choose', data: `l${l.v}`, label: `Choose layer ${l.letter}`, onclick: () => { if (tool === 'points') tool = 'move'; picked = l.mine.map(s => s.id); panel(); draw(); } }));
     }));
   }
-  $('copy').onclick = () => { const more = chosen().map(s => Shapes.copy(Shapes.map(s, ([x, y]) => [x + 20, y + 20]))); picked = more.map(s => s.id); edit({ shapes: [...doc.shapes, ...more].sort((p, q) => p.layer - q.layer) }); };
+  // Copied shapes. Each paste lands a little further along. The system clipboard gets them as SVG, for other drawing apps.
+  let clip = null;
+  function paste() { if (step !== 2 || !doc || !clip) return; const d = 20 * clip.times++, more = clip.shapes.map(s => Shapes.copy(Shapes.map({ ...s, fab: fabOf(s.fab) ? s.fab : brushFab }, ([x, y]) => [x + d, y + d]))); picked = more.map(s => s.id); point = null; edit({ shapes: [...doc.shapes, ...more].sort((p, q) => p.layer - q.layer) }); }
+  // Browsers differ in whether they send copy and paste events when no text is selected, so the keys do the work and the events only fill or read the system clipboard.
+  let heldAt = 0, pastedAt = 0;
+  const lately = t => Date.now() - t < 300, busy = e => step !== 2 || !doc || typing(e.target) || !!String(getSelection());
+  function hold(cut) { if (lately(heldAt)) return true; const list = chosen(); if (!list.length) return false; heldAt = Date.now(); clip = { shapes: list, times: cut ? 0 : 1 }; if (cut) remove(); else say(`Copied ${many(list.length, 'shape')}.`); return true; }
+  for (const kind of ['copy', 'cut']) addEventListener(kind, e => { if (busy(e) || !hold(kind === 'cut')) return; e.clipboardData.setData('text/plain', Shapes.markup(doc.w, doc.h, 'none', doc.fabs, clip.shapes)); e.preventDefault(); });
+  addEventListener('keydown', e => {
+    const k = e.key.toLowerCase(); if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.repeat || stroke || busy(e)) return;
+    if (k === 'c' || k === 'x') hold(k === 'x'); else if (k === 'v') setTimeout(() => { if (!lately(pastedAt)) paste(); }, 120);
+  });
+  $('copy').onclick = () => { const old = clip; clip = { shapes: chosen(), times: 1 }; paste(); clip = old; };
   const remove = () => { const gone = picked; picked = []; edit({ shapes: doc.shapes.filter(s => !gone.includes(s.id)) }); }; $('away').onclick = () => point && tool === 'points' ? cutPoint() : remove();
   $('joinUp').onclick = () => { const list = chosen(), one = Shapes.join(doc.shapes, list); if (!one) return say('These shapes don’t touch, and nothing on top hides the gap. Move them closer, or fill the gap with the brush.'); const keep = list.at(-1); picked = [keep.id]; edit({ shapes: doc.shapes.filter(s => s === keep || !list.includes(s)).map(s => s === keep ? { ...one, id: keep.id } : s) }); };
   const blend = list => { let l = doc.shapes; for (const id of list) { const s = l.find(s => s.id === id); if (s) l = Shapes.blend(l, s, doc.w, doc.h); } edit({ shapes: l }); }; $('melt').onclick = () => { const p = picked; picked = []; blend(p); };
@@ -107,12 +120,20 @@
   $('addFab').onclick = () => { const id = Math.max(...doc.fabs.map(f => f.id)) + 1; brushFab = id; edit({ fabs: [...doc.fabs, { id, hex: '#e07b2a', name: fresh('Orange'), off: false }] }); };
   const fresh = base => { let n = base, i = 2; while (doc.fabs.some(f => f.name === n)) n = `${base} ${i++}`; return n; };
   $('tool').onclick = e => { const t = e.target.dataset.t; if (!t) return; tool = t; point = null; if (t === 'points') picked = picked.slice(-1); panel(); draw(); };
-  $('mode').onclick = e => { const m = e.target.dataset.m; if (m) { mode = m; panel(); draw(); } }; $('brush').addEventListener('input', () => { labels(); draw(); });
+  $('mode').onclick = e => { const m = e.target.dataset.m; if (m) { mode = m; panel(); draw(); } }; for (const k of ['brush', 'steady']) $(k).addEventListener('input', () => { labels(); draw(); });
   function brush(pts) {
-    const r = +$('brush').value, erase = mode === 'erase', list = chosen(); if (!list.length) { if (erase) return say('Choose a shape first, then erase parts of it.'); const more = Shapes.brush(null, pts, r, false, { fab: brushFab, layer: Math.max(0, ...doc.shapes.map(s => s.layer)) }); picked = more.map(s => s.id); return edit({ shapes: [...doc.shapes, ...more] }); }
+    const r = +$('brush').value, erase = mode === 'erase', list = chosen(); if (!list.length) { if (erase) return say('Choose a shape first, then erase parts of it.'); const more = Shapes.brush(null, pts, r, false, { fab: brushFab, layer: top() }); picked = more.map(s => s.id); return edit({ shapes: [...doc.shapes, ...more] }); }
     const next = [], ids = []; for (const s of doc.shapes) { if (!picked.includes(s.id) || (!erase && s !== list.at(-1))) { next.push(s); if (picked.includes(s.id)) ids.push(s.id); continue; } Shapes.brush(s, pts, r, erase).forEach((q, i) => { const t = i ? q : { ...q, id: s.id }; next.push(t); ids.push(t.id); }); }
     picked = ids; edit({ shapes: next });
   }
+  // Pencil: from one place on the chosen outline to another replaces the stretch between them. Anywhere else it draws a new shape.
+  const linked = () => $('link').checked, top = () => Math.max(0, ...doc.shapes.map(s => s.layer));
+  function pencil(pts) {
+    const k = +$('steady').value, o = { smooth: Math.max(.5, k * .9 / cam.z), tol: Math.max(.3, .5 / cam.z), corner: (50 + k * 8) * Math.PI / 180 }, list = chosen(), s = list.at(-1); let near = 0;
+    for (const q of [...list].reverse()) { const r = Shapes.pencil(doc.shapes, q, pts, o, 14 / cam.z, linked()); if (Array.isArray(r)) { edit({ shapes: r }); return; } near = Math.max(near, r); }
+    if (near) return say('Start and end the line on the outline of the chosen shape.'); const more = Shapes.draw(pts, o, { fab: s ? s.fab : brushFab, layer: top() }); if (!more.length) return say('Draw all the way round to make a new shape.'); picked = more.map(q => q.id); edit({ shapes: [...doc.shapes, ...more] });
+  }
+  function smooth(pts) { if (!picked.length) return say('Choose a shape first, then drag along its edge.'); const l = Shapes.smooth(doc.shapes, picked, pts, +$('brush').value, linked()); if (l === doc.shapes) return say('Drag along the edge of the chosen shape.'); edit({ shapes: l }); }
   function cutPoint() { const s = doc.shapes.find(s => s.id === point.id), p = point; point = null; edit({ shapes: doc.shapes.map(q => q === s ? Shapes.drop(s, p.ring, p.k) : q) }); }
 
   // ---------- 3: applique ----------
@@ -121,6 +142,9 @@
     const key = `${height()} ${$('tuck').value}`; if (madeFor === doc && made === key) return; D = Pieces.build(doc, height() / doc.h, +$('tuck').value); madeFor = doc; made = key; cloth = null;
   }
   $('height').addEventListener('change', () => { $('height').value = height() / 10; if (doc) refresh(); }); $('tuck').addEventListener('input', () => { labels(); soon(refresh); });
+  const roll = () => Math.min(400, Math.max(30, Math.round(+$('roll').value) || 110)); $('roll').addEventListener('change', () => { $('roll').value = roll(); if (doc) panel(); }); $('method').addEventListener('change', () => { if (doc) panel(); });
+  // How much fabric each colour takes, worked out again only when something changed.
+  let sums = {}; const needs = () => { const key = `${$('method').value} ${roll()}`; if (sums.D !== D || sums.key !== key) sums = { D, key, list: D.pieces.length ? Pattern.fabric(D, Pieces.templates(D, $('method').value), roll()) : [] }; return sums.list; };
   $('blendTiny').onclick = () => blend(D.pieces.filter(p => p.tiny).map(p => p.shape.id));
 
   // ---------- panel ----------
@@ -130,7 +154,7 @@
   const press = (box, key, v) => { for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset[key] === v); }, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, swatch = hex => { const i = el('i'); i.style.background = hex; return i; };
   function labels() {
     $('coloursOut').textContent = $('colours').value; $('simplifyOut').textContent = +$('simplify').value || 'Off'; $('smallestOut').textContent = $('smallest').value; $('smoothOut').textContent = +$('smooth').value || 'Off'; $('cornerOut').textContent = +$('corner').value || 'Rounded';
-    $('brushOut').textContent = $('brush').value; $('tuckOut').textContent = +$('tuck').value ? `${$('tuck').value} mm` : 'Off';
+    $('brushOut').textContent = $('brush').value; $('steadyOut').textContent = +$('steady').value || 'Off'; $('tuckOut').textContent = +$('tuck').value ? `${$('tuck').value} mm` : 'Off';
   }
   function panel() {
     labels(); $('undo').disabled = !past.length; $('redo').disabled = !future.length; view.className = step === 2 ? tool : ''; if (step < 3) layerPanel();
@@ -139,15 +163,16 @@
       fill('stack', [...live].reverse().map(l => { const i = live.indexOf(l), n = doc.shapes.filter(s => s.fab === l.id).length, b = (d, w, t) => el('button', { textContent: t, disabled: !live[i + d], data: `${d}-${l.id}`, label: `Move ${l.name} ${w}`, onclick: () => { const q = list.slice(), x = q.indexOf(l), y = q.indexOf(live[i + d]); [q[x], q[y]] = [q[y], q[x]]; restack(q); } }); return el('li', {}, swatch(l.hex), el('span', {}, l.name, el('small', { textContent: many(n, 'shape') })), el('div', {}, b(1, 'up', '↑'), b(-1, 'down', '↓'))); }));
       options($('bg'), [...list].reverse().map(l => [l.id, l.name]), bg);
     } else if (step === 2) {
-      press('tool', 't', tool); press('mode', 'm', mode); $('brushRow').hidden = tool !== 'brush'; const list = chosen(), n = list.length; if (!fabOf(brushFab) || brushFab === doc.bg) brushFab = (doc.fabs.find(f => f.id !== doc.bg && !f.off) || doc.fabs[0]).id;
-      $('hint').textContent = tool === 'move' ? (n ? 'Drag to move. Drag a corner to resize, or the round handle to turn.' : 'Click a shape to choose it, or Shift-click to choose several. Drag empty space to look around.') : tool === 'brush' ? (n ? (mode === 'add' ? 'Paint to grow the chosen shape.' : 'Paint to cut away from the chosen shape. Cutting right across splits it.') : mode === 'add' ? 'Paint a new shape, or click a shape first to grow it.' : 'Click a shape first, then erase parts of it.') : n ? 'Drag points and handles. Double-click the outline to add a point, and press Delete to remove one.' : 'Click a shape to see its points.';
-      $('count').textContent = n ? (n === 1 ? `${fabOf(list[0].fab).name} shape` : many(n, 'shape')) : ''; $('acts').hidden = !n; $('fabRow').hidden = !n && !(tool === 'brush' && mode === 'add'); $('joinUp').hidden = n < 2; $('away').textContent = point && tool === 'points' ? 'Delete point' : 'Delete'; $('melt').textContent = n > 1 ? 'Blend into their surroundings' : 'Blend into its surroundings';
+      press('tool', 't', tool); press('mode', 'm', mode); $('brushRow').hidden = tool !== 'brush' && tool !== 'smooth'; $('mode').hidden = tool !== 'brush'; $('steadyRow').hidden = tool !== 'pencil'; $('linkRow').hidden = tool !== 'pencil' && tool !== 'smooth'; const list = chosen(), n = list.length; if (!fabOf(brushFab) || brushFab === doc.bg) brushFab = (doc.fabs.find(f => f.id !== doc.bg && !f.off) || doc.fabs[0]).id;
+      $('hint').textContent = tool === 'move' ? (n ? 'Drag to move. Drag a corner to resize, or the round handle to turn.' : 'Click a shape to choose it, or Shift-click to choose several. Drag empty space to look around.') : tool === 'brush' ? (n ? (mode === 'add' ? 'Paint to grow the chosen shape.' : 'Paint to cut away from the chosen shape. Cutting right across splits it.') : mode === 'add' ? 'Paint a new shape, or click a shape first to grow it.' : 'Click a shape first, then erase parts of it.') : tool === 'pencil' ? (n ? 'Draw from one place on the outline to another to replace that part of the edge.' : 'Click a shape to redraw its edge, or draw all the way round to make a new one.') : tool === 'smooth' ? (n ? 'Drag along the edge to even it out. Repeat for more.' : 'Click a shape first, then drag along its edge.') : n ? 'Drag points and handles. Double-click the outline to add a point, and press Delete to remove one.' : 'Click a shape to see its points.';
+      $('count').textContent = n ? (n === 1 ? `${fabOf(list[0].fab).name} shape` : many(n, 'shape')) : ''; $('acts').hidden = !n; $('fabRow').hidden = !n && !((tool === 'brush' && mode === 'add') || tool === 'pencil'); $('joinUp').hidden = n < 2; $('away').textContent = point && tool === 'points' ? 'Delete point' : 'Delete'; $('melt').textContent = n > 1 ? 'Blend into their surroundings' : 'Blend into its surroundings';
+      const cmd = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+'; $('keys').textContent = `${cmd}C copies, ${cmd}V pastes, Delete removes.`;
       const same = n && list.every(s => s.fab === list[0].fab); options($('fab'), [...(n && !same ? [['', 'Several']] : []), ...doc.fabs.map(f => [f.id, f.name + (f.id === doc.bg ? ' (background)' : '')])], n ? (same ? list[0].fab : '') : brushFab);
       fill('fabs', doc.fabs.map(f => { const mine = doc.shapes.filter(s => s.fab === f.id), set = more => edit({ fabs: doc.fabs.map(q => q === f ? { ...q, ...more } : q) }); return el('li', {}, el('input', { type: 'color', value: f.hex, data: `c${f.id}`, label: `${f.name} colour`, onchange: e => set({ hex: e.target.value }) }), el('input', { type: 'text', value: f.name, maxLength: 30, data: `n${f.id}`, label: 'Colour name', onchange: e => set({ name: e.target.value.trim() || Trace.colourName(f.hex) }) }), f.id === doc.bg && !mine.length ? el('small', { textContent: 'Background' }) : mine.length ? el('button', { textContent: `Choose ${mine.length}`, data: `s${f.id}`, onclick: () => { if (tool === 'points') tool = 'move'; picked = mine.map(s => s.id); panel(); draw(); } }) : el('button', { textContent: 'Remove', data: `r${f.id}`, onclick: () => edit({ fabs: doc.fabs.filter(q => q !== f) }) })); }));
     } else {
       const n = D.pieces.length; $('sizeNote').textContent = `${(D.W / 10).toFixed(1)} × ${(D.H / 10).toFixed(1)} cm, ${many(n, 'piece')}`; for (const b of ['pdf', 'shop', 'cut']) $(b).disabled = !n;
       const tiny = D.pieces.filter(p => p.tiny), one = tiny.length === 1; $('tiny').hidden = !tiny.length; if (tiny.length) $('tiny').querySelector('p').textContent = `${one ? '1 piece is' : `${tiny.length} pieces are`} very small to cut: ${tiny.slice(0, 8).map(p => p.id).join(', ')}${tiny.length > 8 ? ' and more' : ''}. Stitch over ${one ? 'it' : 'them'} instead, or blend ${one ? 'it' : 'them'} in.`;
-      fill('cloth', doc.fabs.map(f => { const l = D.layers.filter(l => l.fab === f), n = D.pieces.filter(p => p.layer.fab === f).length, back = f.id === doc.bg; return el('li', {}, swatch(f.hex), el('span', {}, f.name, el('small', { textContent: back ? 'Background' : f.off ? 'Left out' : n ? `Layer ${l.map(l => l.letter).join(', ')}: ${many(n, 'piece')}` : 'Not used' })), back ? '' : el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !f.off, data: `o${f.id}`, onchange: e => edit({ fabs: doc.fabs.map(q => q === f ? { ...q, off: !e.target.checked } : q) }) }), 'Use')); }));
+      const list = needs(); fill('cloth', doc.fabs.map(f => { const l = [...new Set(D.layers.filter(l => l.fab === f).map(l => l.letter))], back = f.id === doc.bg, q = list.find(q => back ? q.ground : !q.ground && q.name === f.name && q.hex === f.hex), size = q ? `${q.w} × ${q.h} cm${q.off ? `, or ${q.off} cm off the roll` : ', wider than the roll'}` : '', n = q?.n; return el('li', {}, swatch(f.hex), el('span', {}, f.name, el('small', { textContent: back ? 'Background' : f.off ? 'Left out' : n ? `Layer ${l.join(', ')}: ${many(n, 'piece')}` : 'Not used' }), size ? el('small', { textContent: size }) : ''), back ? '' : el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !f.off, data: `o${f.id}`, onchange: e => edit({ fabs: doc.fabs.map(q => q === f ? { ...q, off: !e.target.checked } : q) }) }), 'Use')); }));
     }
   }
   $('show').onclick = e => { const v = e.target.dataset.v; if (v) { show = v; press('show', 'v', v); draw(); } };
@@ -173,13 +198,15 @@
       if (lines) { g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const p of D.pieces) { const t = Math.min(15 * u, p.r * .8); if (t / u < 7) continue; g.font = `700 ${t}px Gabarito, "Trebuchet MS", sans-serif`; g.fillText(p.id, p.x, p.y); } }
       if (cloth) { const q = Shapes.path(cloth.rings); g.lineWidth = 6 * u; g.strokeStyle = '#fff'; g.stroke(q); g.lineWidth = 3 * u; g.strokeStyle = ORANGE; g.stroke(q); }
     }
-    if (stroke?.pts) { onto(s); const l = chosen(), e = mode === 'erase'; g.globalAlpha = e ? .75 : 1; g.lineWidth = 2 * $('brush').value; g.strokeStyle = e ? '#fff' : soft(fabOf(l.length ? l.at(-1).fab : brushFab).hex); g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...stroke.pts.at(-1)); g.stroke(); g.globalAlpha = 1; }
+    if (stroke?.pts && tool === 'pencil') { onto(s); for (const [w, c] of [[4, '#fff'], [2, ORANGE]]) { g.lineWidth = w * px; g.strokeStyle = c; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } }
+    else if (stroke?.pts && tool === 'smooth') { onto(s); g.globalAlpha = .3; g.lineWidth = 2 * $('brush').value; g.strokeStyle = ORANGE; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.globalAlpha = 1; }
+    else if (stroke?.pts) { onto(s); const l = chosen(), e = mode === 'erase'; g.globalAlpha = e ? .75 : 1; g.lineWidth = 2 * $('brush').value; g.strokeStyle = e ? '#fff' : soft(fabOf(l.length ? l.at(-1).fab : brushFab).hex); g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...stroke.pts.at(-1)); g.stroke(); g.globalAlpha = 1; }
     g.restore(); if (step === 3) return; g.lineJoin = g.lineCap = 'round';
     for (const q of chosen()) { onto(s, turn); const p = Shapes.path(q.rings), k = turn ? px / Math.hypot(turn[0], turn[1]) : px; g.lineWidth = 5 * k; g.strokeStyle = '#fff'; g.stroke(p); g.lineWidth = 2.5 * k; g.strokeStyle = ORANGE; g.stroke(p); }
     if (step === 1) return; onto(s); const dot = ([x, y], r, on, square) => { g.beginPath(); square ? g.rect(x - r * px, y - r * px, 2 * r * px, 2 * r * px) : g.arc(x, y, r * px, 0, 7); g.fillStyle = on ? ORANGE : '#fff'; g.fill(); g.lineWidth = 1.8 * px; g.strokeStyle = on ? '#fff' : INK; g.stroke(); };
     if (tool === 'move' && picked.length && !stroke?.m) { const h = handles(); g.lineWidth = 1.2 * px; g.strokeStyle = INK; g.setLineDash([5 * px, 4 * px]); g.strokeRect(h.b[0], h.b[1], h.b[2] - h.b[0], h.b[3] - h.b[1]); g.setLineDash([]); h.corners.forEach(c => dot(c, 6, false, true)); dot(h.turn, 7); }
     if (tool === 'points' && picked.length === 1) { const q = chosen()[0]; if (point) { const h = hands2(q); g.lineWidth = 1.5 * px; g.strokeStyle = INK; for (const p of h.arms) if (p) { g.beginPath(); g.moveTo(...h.at); g.lineTo(...p); g.stroke(); dot(p, 5); } } q.rings.forEach((r, i) => r.curve.to.forEach((c, k) => dot(c.slice(-2), 4.5, point && point.ring === i && point.k === k, true))); }
-    if (tool === 'brush' && over) { g.beginPath(); g.arc(over[0], over[1], +$('brush').value, 0, 7); g.lineWidth = 3 * px; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 1.5 * px; g.strokeStyle = INK; g.stroke(); }
+    if ((tool === 'brush' || tool === 'smooth') && over) { g.beginPath(); g.arc(over[0], over[1], +$('brush').value, 0, 7); g.lineWidth = 3 * px; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 1.5 * px; g.strokeStyle = INK; g.stroke(); }
   }
   // The box around the chosen shapes, a little way out so small shapes can still be grabbed.
   function handles() { const m = 10 / cam.z, q = Shapes.together(chosen()), b = [q[0] - m, q[1] - m, q[2] + m, q[3] + m]; return { b, mid: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], corners: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], turn: [(b[0] + b[2]) / 2, b[1] - 26 / cam.z] }; }
@@ -194,7 +221,7 @@
   // Works out what a press at p starts.
   function begin(p, e) {
     const at = spot(e), look = { from: at, pan: true }; if (step === 1 && !space) { const s = under(p); look.hit = s && !fabOf(s.fab).off ? s : null; } if (step !== 2 || e.button === 1 || space) return look;
-    if (tool === 'brush') { const s = under(p); return { from: at, pts: [p], hit: s, new: !picked.length }; }
+    if (tool === 'brush' || tool === 'pencil' || tool === 'smooth') { const s = under(p); return { from: at, pts: [p], hit: s, new: !picked.length }; }
     if (tool === 'points') {
       const s = chosen()[0]; if (s) { if (point) { const h = hands2(s), side = h.arms.findIndex(a => a && near(a, p)); if (side >= 0) return { from: at, bend: side, shape: s, was: p }; } let hit = null, d = 12; s.rings.forEach((r, ring) => r.curve.to.forEach((c, k) => { const l = Math.hypot(c.at(-2) - p[0], c.at(-1) - p[1]) * cam.z; if (l < d) { d = l; hit = { id: s.id, ring, k }; } })); if (hit) { point = hit; return { from: at, nudge: true, shape: s, was: p }; } }
       return { ...look, hit: under(p) };
@@ -207,7 +234,7 @@
     over = world(spot(e)); stroke = begin(over, e); if (stroke.move && !stroke.held) { pick(stroke.hit); } panel(); draw();
   });
   view.addEventListener('pointermove', e => {
-    if (!doc) return; const at = spot(e), was = fingers.get(e.pointerId); over = world(at); if (!was) { if (step === 2 && tool === 'brush') draw(); return; }
+    if (!doc) return; const at = spot(e), was = fingers.get(e.pointerId); over = world(at); if (!was) { if (step === 2 && (tool === 'brush' || tool === 'smooth')) draw(); return; }
     if (fingers.size === 2) { const o = [...fingers].find(([k]) => k !== e.pointerId)[1], far = q => Math.hypot(q[0] - o[0], q[1] - o[1]) || 1; cam.x += (at[0] - was[0]) / 2; cam.y += (at[1] - was[1]) / 2; fingers.set(e.pointerId, at); return zoom(far(at) / far(was), (at[0] + o[0]) / 2, (at[1] + o[1]) / 2); }
     fingers.set(e.pointerId, at); const s = stroke; if (!s || s.pinch) return; if (!s.moved) { if (Math.hypot(at[0] - s.from[0], at[1] - s.from[1]) < 4) return; s.moved = true; }
     if (s.pts) s.pts.push(over);
@@ -222,7 +249,8 @@
     if (!fingers.delete(e.pointerId) || fingers.size) return; const s = stroke, ok = e.type === 'pointerup'; stroke = null; view.classList.remove('held'); if (!s) return;
     if (s.start) { const n = doc; doc = s.start; if (ok) return commit(n); }
     else if (ok && s.m) { const [a, b, c, d, x, y] = s.m; return change(q => Shapes.map(q, ([u, v]) => [a * u + c * v + x, b * u + d * v + y])); }
-    else if (ok && s.pts && (s.moved || !s.new || !s.hit)) { if (!s.moved && s.hit && !picked.includes(s.hit.id)) pick(s.hit); else return brush(s.pts); }
+    else if (ok && s.pts && tool !== 'brush' && s.moved) { panel(); draw(); return tool === 'pencil' ? pencil(s.pts) : smooth(s.pts); }
+    else if (ok && s.pts && tool === 'brush' && (s.moved || !s.new || !s.hit)) { if (!s.moved && s.hit && !picked.includes(s.hit.id)) pick(s.hit); else return brush(s.pts); }
     else if (ok && !s.moved && step === 2) { if (s.toggle) pick(s.toggle, true); else if (s.move && s.held) pick(s.hit); else if (s.pts) pick(s.hit); else if (s.pan && e.button === 0) { if (tool === 'points') point = null; pick(tool === 'points' ? s.hit : null, e.shiftKey); } }
     else if (ok && !s.moved && step === 1 && e.button === 0) { pick(s.hit, e.shiftKey); if (s.hit) { panel(); draw(); return $('layers').scrollIntoView({ block: 'nearest' }); } }
     else if (ok && !s.moved && step === 3) { cloth = D.at(world(spot(e))[0] * D.mm, world(spot(e))[1] * D.mm); say(cloth ? `${cloth.id}, ${cloth.layer.name}, ${cloth.w / 10 < 10 ? `${Math.round(cloth.w)} × ${Math.round(cloth.h)} mm` : `${(cloth.w / 10).toFixed(1)} × ${(cloth.h / 10).toFixed(1)} cm`}` : ''); }
@@ -236,8 +264,9 @@
     if (e.key === ' ') space = true; else if (e.key === '+' || e.key === '=') zoom(1.3); else if (e.key === '-') zoom(1 / 1.3); else if (e.key === '0') fit();
     else if (step < 3 && e.key === 'Tab' && doc.shapes.length) { const i = doc.shapes.findIndex(s => s.id === picked[0]) + (e.shiftKey ? -1 : 1); if (!doc.shapes[i]) { picked = []; panel(); return draw(); } picked = [doc.shapes[i].id]; point = null; panel(); draw(); }
     else if (step === 2 && d && picked.length) { const k = e.shiftKey ? 10 : 1, q = point && tool === 'points' ? point : null; q ? change(s => Shapes.nudge(s, q.ring, q.k, d[0] * k, d[1] * k)) : change(s => Shapes.map(s, ([x, y]) => [x + d[0] * k, y + d[1] * k])); }
-    else if (step === 2 && (e.key === 'Delete' || e.key === 'Backspace') && picked.length) $('away').click(); else if (e.key === 'Escape') { picked = []; point = cloth = null; panel(); draw(); } else return; e.preventDefault();
+    else if (e.key === 'Escape') { picked = []; point = cloth = null; panel(); draw(); } else return; e.preventDefault();
   });
+  addEventListener('keydown', e => { if (!doc || step !== 2 || !picked.length || stroke || e.metaKey || e.ctrlKey || (e.key !== 'Delete' && e.key !== 'Backspace') || /^(INPUT|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox') return; e.preventDefault(); $('away').click(); });
   addEventListener('keyup', e => { if (e.key === ' ') space = false; }); addEventListener('blur', () => space = false);
   addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z' || /^(text|number)$/.test(e.target.type) || !doc) return; e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); });
   $('less').onclick = () => zoom(1 / 1.4); $('more').onclick = () => zoom(1.4); $('fit').onclick = fit;
@@ -248,7 +277,7 @@
   $('svg').onclick = $('svg2').onclick = () => download(Shapes.svg(doc.w, doc.h, fabOf(doc.bg).hex, doc.fabs, doc.shapes), `${name}.svg`);
   async function save(b, kind, end) {
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = true; say('Making the file…', true); await breathe();
-    try { const o = { title: name, method: $('method').value, paper: $('paper').value }, items = Pieces.templates(D, o.method); download(await Pattern[kind](D, o, items), `${name}-${end}`); say(kind === 'cut' ? '' : 'Saved. Print at 100%, with no scaling.'); }
+    try { const o = { title: name, method: $('method').value, paper: $('paper').value, roll: roll() }, items = Pieces.templates(D, o.method); download(await Pattern[kind](D, o, items), `${name}-${end}`); say(kind === 'cut' ? '' : 'Saved. Print at 100%, with no scaling.'); }
     catch (e) { console.error(e); say('That file couldn’t be made. Try fewer pieces or a smaller size.'); }
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = false; b.focus({ preventScroll: true });
   }

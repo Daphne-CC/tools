@@ -154,6 +154,29 @@ const Shapes = (() => {
     return grown ? rest.map(q => q === t ? { ...grown, id: t.id } : q) : rest;
   }
 
+  // ---------- pencil and smooth ----------
+  // Tidies an outline that crosses itself. Returns the shapes it becomes, the first one with the same id.
+  function clean(s) { if (!s.rings.some(Vector.crosses)) return [s]; const box = whole(bounds(s.rings)), got = trace(field([], box, g => g.fill(path(s.rings))), box, s, [s]); return got.length ? got.map((q, i) => i ? q : { ...s, rings: q.rings }) : [s]; }
+  // Puts one redrawn stretch into the list. linked: shapes that share the edge follow it.
+  function redrawn(list, s, ring, done, linked) {
+    const b = bounds([Vector.flat(done.old)]), put = (q, i, c) => ({ ...q, rings: q.rings.map((r, k) => k === i ? Vector.flat(c) : r) });
+    return list.flatMap(q => {
+      if (q.id === s.id) return clean(put(q, ring, done.curve)); if (!linked) return [q]; const a = bounds(q.rings); if (a[0] > b[2] + 1 || a[2] < b[0] - 1 || a[1] > b[3] + 1 || a[3] < b[1] - 1) return [q];
+      let t = q; q.rings.forEach((r, i) => { const c = Vector.tag(r.curve, done); if (c !== r.curve) t = put(t, i, c); }); return t === q ? [q] : clean(t);
+    });
+  }
+  const gap = (r, p) => { let m = Infinity; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], x = b[0] - a[0], y = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); m = Math.min(m, Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t)); } return m; };
+  // Redraws part of the outline of s. Returns the new list, or how many ends of the line (0 or 1) were on the outline, within reach.
+  function pencil(list, s, pts, o, reach, linked) {
+    let ring = -1, least = Infinity, ends = 0; s.rings.forEach((r, i) => { const a = gap(r, pts[0]), b = gap(r, pts.at(-1)); ends = Math.max(ends, (a < reach) + (b < reach)); if (a < reach && b < reach && a + b < least) { least = a + b; ring = i; } });
+    return ring < 0 ? Math.min(ends, 1) : redrawn(list, s, ring, Vector.pencil(s.rings[ring].curve, pts, o), linked);
+  }
+  function smooth(list, ids, pts, r, linked) {
+    for (const id of ids) { const s = list.find(q => q.id === id); if (s) s.rings.forEach((ring, i) => { for (const done of Vector.smooth(ring.curve, pts, r)) { const now = list.find(q => q.id === id); if (now && now.rings[i]) list = redrawn(list, now, i, done, linked); } }); } return list;
+  }
+  // A closed shape from a line drawn freely. Returns none if it is too small.
+  function draw(pts, o, like) { const p = area(pts) > 0 ? [...pts].reverse() : pts; if (pts.length < 4 || Math.abs(area(pts)) < 60) return []; return clean(make(like, [Vector.flat(Vector.trace(p, o))])); }
+
   // ---------- points ----------
   // Each ring's curve ends where it starts, so end k of the list is also the start of piece k + 1.
   function remake(s, ring, change) { const c = s.rings[ring].curve, n = { at: [...c.at], to: c.to.map(q => [...q]) }; change(n); return { ...s, rings: s.rings.map((r, i) => i === ring ? Vector.flat(n) : r) }; }
@@ -181,6 +204,6 @@ const Shapes = (() => {
 
   // ---------- plain SVG ----------
   const n2 = v => +v.toFixed(2), d = (r, dx = 0, dy = 0) => { let s = ''; const add = c => (...p) => { s += c + p.map((v, i) => n2(v + (i % 2 ? dy : dx))).join(' '); }; Vector.walk(r, add('M'), add('L'), add('C')); return s + 'Z'; };
-  const svg = (w, h, back, fabs, list) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n<rect width="${w}" height="${h}" fill="${back}"/>\n${list.map(s => `<path fill="${fabs.find(f => f.id === s.fab).hex}" fill-rule="evenodd" d="${s.rings.map(r => d(r)).join('')}"/>`).join('\n')}\n</svg>\n`], { type: 'image/svg+xml' });
-  return { fromLabels, outlines, field, whole, bounds, together, path, map, has, brush, join, blend, visible, nudge, bend, drop, split, svg, d, copy: s => ({ ...s, id: ++count }) };
+  const markup = (w, h, back, fabs, list) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n<rect width="${w}" height="${h}" fill="${back}"/>\n${list.map(s => `<path fill="${fabs.find(f => f.id === s.fab).hex}" fill-rule="evenodd" d="${s.rings.map(r => d(r)).join('')}"/>`).join('\n')}\n</svg>\n`, svg = (...q) => new Blob([markup(...q)], { type: 'image/svg+xml' });
+  return { fromLabels, outlines, field, whole, bounds, together, path, map, has, brush, pencil, smooth, draw, join, blend, visible, nudge, bend, drop, split, svg, markup, d, copy: s => ({ ...s, id: ++count }) };
 })();

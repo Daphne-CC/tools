@@ -43,7 +43,7 @@ const Pieces = (() => {
     const room = distance(edge, w, h).d; for (let i = 0; i < top.length; i++) if (top[i]) { const p = all[top[i] - 1]; if ((room[i] + .5) * mm > p.r) { p.r = (room[i] + .5) * mm; p.x = (i % w + .5) * mm; p.y = (((i / w) | 0) + .5) * mm; } }
     const at = (x, y) => { const u = Math.floor(x / mm), v = Math.floor(y / mm); return u >= 0 && v >= 0 && u < w && v < h ? top[v * w + u] : 0; };
     pieces.forEach(p => { p.hidden = p.rings.flatMap(r => runs(dense(r), ([x, y]) => at(x, y) > p.n, 3)); p.tiny = Math.min(p.w, p.h) < 10 || p.r < 2; });
-    return { w, h, mm, W: w * mm, H: h * mm, back: fab(doc.bg).hex, pieces, layers, top, at: (x, y) => { const p = all[at(x, y) - 1]; return p && p.id ? p : null; } };
+    return { w, h, mm, W: w * mm, H: h * mm, back: fab(doc.bg).hex, ground: fab(doc.bg).name, pieces, layers, top, at: (x, y) => { const p = all[at(x, y) - 1]; return p && p.id ? p : null; } };
   }
 
   // ---------- templates ----------

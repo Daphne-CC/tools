@@ -158,6 +158,57 @@ const Vector = (() => {
     return curve;
   }
 
+  // ---------- redraw by hand ----------
+  // Each of these returns { curve, old, now }: the whole new curve, the stretch that was replaced and what took its place.
+  const spots = c => { if (!c.spots) find(c, c.at, [0, 0]); return c.spots; }, tail = c => c.to.at(-1).slice(-2);
+  const swap = (c, a, b, now) => ({ curve: { at: now.at, to: [...now.to, ...part(c, b, a).to] }, old: part(c, a, b), now });
+  const toLine = (p, line) => { let m = Infinity; for (let i = 0; i < line.length; i++) { const a = line[i], b = line[i + 1] || a, x = b[0] - a[0], y = b[1] - a[1], t = max(0, min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1))); m = min(m, hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t)); } return m; };
+  const length = p => { let l = 0; for (let i = 1; i < p.length; i++) l += dist(p[i], p[i - 1]); return l; };
+  // A line drawn from one place on the outline to another replaces the stretch it runs closest to.
+  function pencil(curve, pts, o) {
+    const line = space(pts, 2, false), l = spots(curve), n = l.length, place = p => { let k = 0, m = Infinity; l.forEach((s, i) => { const d = dist(s, p); if (d < m) { m = d; k = i; } }); return k; }, i = place(pts[0]), j = place(pts.at(-1));
+    const off = (from, to) => { const len = (to - from + n) % n, step = max(1, len / 60 | 0); let sum = 0, c = 0; for (let k = 0; k <= len; k += step) { sum += toLine(l[(from + k) % n], line); c++; } return sum / c; }, short = min((j - i + n) % n, (i - j + n) % n);
+    if (short < n * .06 && length(pts) > n * .4 && off(0, n - 1) < Math.sqrt(Math.abs(area(l))) * .15) { const p = area(l) * area(pts) < 0 ? [...pts].reverse() : pts, now = trace(p, o); return { curve: now, old: curve, now, whole: true }; } // the whole outline drawn again
+    const flip = i === j ? area(l) * area(pts) < 0 : off(j, i) < off(i, j), p = flip ? [...pts].reverse() : pts, a = flip ? j : i, b = flip ? i : i === j ? (i + 1) % n : j, now = { at: l[a].slice(0, 2), to: [] }; run(p, now.at, l[b].slice(0, 2), o, now.to); return swap(curve, l[a][2], l[b][2], now);
+  }
+  // Evens out the stretches of an outline within r of the line pts. Returns a list, one entry for each stretch, each to be applied to the result of the one before.
+  function smooth(curve, pts, r) {
+    const line = space(pts, 2, false), out = []; let c = curve;
+    const l = spots(c), n = l.length, on = l.map(s => toLine(s, line) <= r), sigma = max(2, r * .45); if (!on.includes(true)) return out;
+    if (!on.includes(false)) { const p = flat(c), now = trace(p, { smooth: sigma, tol: .35, corner: 9 }); return [{ curve: now, old: c, now, whole: true }]; }
+    const s0 = on.indexOf(false), runs = []; let run = null; for (let i = 1; i <= n; i++) { const k = (s0 + i) % n; if (on[k]) (run ||= []).push(k); else if (run) { if (run.length > 8) runs.push(run); run = null; } }
+    for (const q of runs) {
+      const near = p => { let k = 0, m = Infinity; spots(c).forEach((s, i) => { const d = dist(s, p); if (d < m) { m = d; k = i; } }); return spots(c)[k][2]; }, a = near(l[q[0]]), b = near(l[q.at(-1)]), old = part(c, a, b), rest = part(c, b, a), p = space(flat(old), 1, false), m = p.length - 1; if (m < 6) continue;
+      const even = calm(calm(p, sigma, false), sigma, false), ramp = min(m / 3, 2 * sigma), w = p.map((_, i) => { const t = min(1, min(i, m - i) / ramp); return t * t * (3 - 2 * t); }), e = p.map((v, i) => [v[0] + (even[i][0] - v[0]) * w[i], v[1] + (even[i][1] - v[1]) * w[i]]);
+      // carries on in the direction the rest of the outline arrives and leaves in, unless there is a corner
+      const z = rest.to.at(-1), y = rest.to[0], k = min(4, m), dirA = unit(z.length === 6 ? z.slice(2, 4) : rest.to.length > 1 ? rest.to.at(-2).slice(-2) : rest.at, tail(rest)), dirB = unit(y.length === 6 ? y.slice(0, 2) : y.slice(-2), rest.at), u = unit(e[0], e[k]), v = unit(e[m], e[m - k]), like = (p, q) => p[0] * q[0] + p[1] * q[1] > .94 ? p : q;
+      const now = { at: old.at, to: [] }; fit(e, 0, m, like(dirA, u), like(dirB, v), .35, now.to); const s = swap(c, a, b, now); out.push(s); c = s.curve;
+    }
+    return out;
+  }
+  // Moves an outline along where it ran on an edge that was redrawn, so shapes that shared the edge still do. Returns the curve itself if it didn't.
+  function tag(curve, { old, now, whole }) {
+    const G = 4, grid = new Map(), cell = (x, y) => Math.floor(y / G) * 100003 + Math.floor(x / G); spots(old).forEach(s => { const k = cell(s[0], s[1]); (grid.get(k) || grid.set(k, []).get(k)).push(s); });
+    const l = spots(curve), n = l.length, side = l.map(([x, y, , dx, dy]) => { let best = .15, way = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) for (const s of grid.get(cell(x + u * G, y + v * G)) || []) { const L = s[3] ** 2 + s[4] ** 2 || 1, t = max(-.2, min(1.2, ((x - s[0]) * s[3] + (y - s[1]) * s[4]) / L)), d = hypot(x - s[0] - t * s[3], y - s[1] - t * s[4]), c = (dx * s[3] + dy * s[4]) / (hypot(dx, dy) * Math.sqrt(L) || 1); if (d < best && Math.abs(c) > .8) { best = d; way = Math.sign(c); } } return way; });
+    const first = side.findIndex((s, i) => s !== side[(i + n - 1) % n]); if (first < 0) return side[0] && whole ? (side[0] > 0 ? now : back(now)) : curve;
+    const runs = []; for (let i = 0; i < n;) { const k = (first + i) % n; let len = 1; while (i + len < n && side[(k + len) % n] === side[k]) len++; if (side[k] && len > 4) runs.push({ a: k, b: (k + len) % n, way: side[k] }); i += len; } if (!runs.length) return curve;
+    const m = spots(now), end = tail(now), nearest = p => { let k = 0, d = whole ? Infinity : dist(p, end); if (!whole) k = m.length; m.forEach((s, i) => { const e = dist(s, p); if (e < d) { d = e; k = i; } }); return k === m.length ? now.to.length : m[k][2]; };
+    const bits = runs.map(q => { let u = nearest(l[q.a]), v = nearest(l[q.b]); if (q.way < 0) [u, v] = [v, u]; if (!whole && v - u < 1e-3) return null; const p = part(now, u, v); return p.at && p.to.length ? { ...q, p: q.way < 0 ? back(p) : p } : null; }).filter(Boolean); if (!bits.length) return curve;
+    const out = { at: bits[0].p.at, to: [] };
+    bits.forEach((q, i) => {
+      const z = bits[(i + 1) % bits.length], keep = q.b === z.a ? null : part(curve, l[q.b][2], l[z.a][2]), from = tail(q.p), to = z.p.at; out.to.push(...q.p.to.map(s => [...s])); if (!keep || !keep.at) { if (dist(from, to) > 1e-3) out.to.push([...to]); return; }
+      // the rest of the outline stays, and only its ends reach for the new edge
+      const d = dist(from, keep.at), e = dist(tail(keep), to), k = keep.to.map(s => [...s]); if (d > 3) out.to.push([...keep.at]); else if (k[0].length === 6) { k[0][0] += from[0] - keep.at[0]; k[0][1] += from[1] - keep.at[1]; }
+      const y = k.at(-1), t = tail(keep); if (e <= 3) { if (y.length === 6) { y[2] += to[0] - t[0]; y[3] += to[1] - t[1]; } y.splice(-2, 2, ...to); } out.to.push(...k); if (e > 3) out.to.push([...to]);
+    });
+    return out;
+  }
+  // Whether an outline crosses itself.
+  function crosses(r) {
+    const n = r.length, s = r.map((p, i) => { const q = r[(i + 1) % n]; return [min(p[0], q[0]), max(p[0], q[0]), i, p, q]; }).sort((a, b) => a[0] - b[0]), turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n && s[j][0] <= s[i][1]; j++) { const [, , a, p, q] = s[i], [, , b, u, v] = s[j], g = Math.abs(a - b); if (g < 2 || g > n - 2) continue; if (turn(p, q, u) * turn(p, q, v) < -1e-9 && turn(u, v, p) * turn(u, v, q) < -1e-9) return true; } return false;
+  }
+
   // ---------- use ----------
   function flat(curve) { // curve -> points, with .curve attached
     const out = [curve.at]; let a = curve.at;
@@ -168,5 +219,5 @@ const Vector = (() => {
   function map(r, f) { const out = r.map(f), c = r.curve; if (c) out.curve = { at: f(c.at), to: c.to.map(s => { const q = []; for (let i = 0; i < s.length; i += 2) q.push(...f([s[i], s[i + 1]])); return q; }) }; return out; }
   // Calls move(x, y), line(x, y) and curve(...) in order.
   function walk(r, move, line, curve) { const c = r.curve; if (c) { move(...c.at); for (const s of c.to) s.length === 2 ? line(...s) : curve(...s); } else r.forEach((p, i) => i ? line(...p) : move(...p)); }
-  return { rings, trace, follow, reuse, flat, map, walk, area, inside };
+  return { rings, trace, follow, reuse, pencil, smooth, tag, crosses, flat, map, walk, area, inside };
 })();
