@@ -1,6 +1,7 @@
 {
   const $ = i => document.getElementById(i), $$ = q => [...document.querySelectorAll(q)], view = $('view'), g = view.getContext('2d');
   // doc = the drawing: { w, h, fabs: [{ id, hex, name, off }], bg: background fabric, shapes (bottom first), look (step 1's colour areas, and moves: areas put in another layer), edited }.
+  // threads: { fabric id: { hex, kind } }, only what was chosen by hand. The thread matches the fabric until then.
   // It is replaced, never changed in place, so undo can keep old ones. D = the pattern pieces made from it in step 3.
   let im = null, name = 'pattern', opened = 0, doc = null, past = [], future = [], D = null, made = '', step = 1, show = 'colour', tool = 'move', mode = 'add', picked = [], point = null, brushFab = null, cloth = null, cam = { z: 1, x: 0, y: 0 };
 
@@ -42,8 +43,8 @@
   const typing = t => /^(text|number)$/.test(t?.type) || !!t?.isContentEditable;
 
   // ---------- steps and history ----------
-  function go(n) { step = n; stroke = null; $$('[data-step]').forEach(e => e.hidden = +e.dataset.step !== n); for (const b of $('steps').children) { b.setAttribute('aria-pressed', +b.dataset.s === n); b.disabled = !doc; } $('panel').scrollTop = 0; refresh(); }
-  $('steps').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.s); }; $('toEdit').onclick = () => go(2); $('toCloth').onclick = () => go(3);
+  function go(n) { step = n; stroke = null; $('show').children[1].textContent = n === 4 ? 'Sewn' : 'Colour'; $('show').children[2].hidden = n === 4; if (n === 4 && show === 'lines') { show = 'colour'; press('show', 'v', show); } $$('[data-step]').forEach(e => e.hidden = +e.dataset.step !== n); for (const b of $('steps').children) { b.setAttribute('aria-pressed', +b.dataset.s === n); b.disabled = !doc; } $('panel').scrollTop = 0; refresh(); }
+  $('steps').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.s); }; $('toEdit').onclick = () => go(2); $('toCloth').onclick = () => go(3); $('toSewn').onclick = () => go(4);
   // how: null = nothing to go back to, 'slide' = part of the same slider move, anything else = its own undo step
   let sliding = false;
   function commit(next, how = 'edit') {
@@ -55,7 +56,7 @@
   $('undo').onclick = () => walk(past, future); $('redo').onclick = () => walk(future, past);
   function refresh() {
     const ids = new Set(doc.shapes.map(s => s.id)); picked = picked.filter(id => ids.has(id)); if (point && !picked.includes(point.id)) point = null;
-    if (step === 3) pattern(); panel(); draw();
+    if (step > 2) pattern(); panel(); draw();
   }
 
   // ---------- 1: picture to vector ----------
@@ -69,7 +70,7 @@
   // look: { a: which colour each pixel has, list: colours bottom first, bg, moves: see Shapes.fromLabels }
   function vector(look, how = 'edit') {
     const lost = doc && doc.edited, { list, bg } = look, shapes = Shapes.fromLabels({ w: im.w, h: im.h, a: look.a, raw: im.raw, list, bg, o: tracing(), whole: $('whole').checked, moves: look.moves });
-    commit({ w: im.w, h: im.h, look, bg, fabs: list.map(l => ({ id: l.id, hex: l.hex, name: l.name, off: l.off })), shapes, edited: false }, lost ? 'edit' : how); if (lost) say('Traced the picture again. Your own changes were cleared, and Undo brings them back.');
+    commit({ w: im.w, h: im.h, look, bg, fabs: list.map(l => ({ id: l.id, hex: l.hex, name: l.name, off: l.off })), threads: Object.fromEntries(list.flatMap(l => { const was = doc?.look.list.find(q => q.hex === l.hex), t = was && doc.threads[was.id]; return t ? [[l.id, t]] : []; })), shapes, edited: false }, lost ? 'edit' : how); if (lost) say('Traced the picture again. Your own changes were cleared, and Undo brings them back.');
   }
   const again = how => vector(doc.look, how);
   let wait = 0; const soon = (fn, ms = 120) => { clearTimeout(wait); wait = setTimeout(() => { if (doc) fn(); }, ms); };
@@ -139,12 +140,37 @@
   // ---------- 3: applique ----------
   const height = () => Math.min(3000, Math.max(50, (+$('height').value || 60) * 10));
   let madeFor = null; function pattern() {
-    const key = `${height()} ${$('tuck').value}`; if (madeFor === doc && made === key) return; D = Pieces.build(doc, height() / doc.h, +$('tuck').value); madeFor = doc; made = key; cloth = null;
+    const key = `${height()} ${$('tuck').value}`; if (madeFor && ['shapes', 'fabs', 'bg'].every(k => madeFor[k] === doc[k]) && made === key) return; D = Pieces.build(doc, height() / doc.h, +$('tuck').value); madeFor = doc; made = key; cloth = null; const all = D.layers.length ? D.layers.at(-1).k + 1 : 0; $('upto').max = all; $('upto').value = all; $('uptoRow').hidden = all < 2;
   }
   $('height').addEventListener('change', () => { $('height').value = height() / 10; if (doc) refresh(); }); $('tuck').addEventListener('input', () => { labels(); soon(refresh); });
-  const roll = () => Math.min(400, Math.max(30, Math.round(+$('roll').value) || 110)); $('roll').addEventListener('change', () => { $('roll').value = roll(); if (doc) panel(); }); $('method').addEventListener('change', () => { if (doc) panel(); });
+  const roll = () => Math.min(400, Math.max(30, Math.round(+$('roll').value) || 110)); $('roll').addEventListener('change', () => { $('roll').value = roll(); if (doc) panel(); }); $('method').addEventListener('change', () => { if (doc) { panel(); draw(); } });
   // How much fabric each colour takes, worked out again only when something changed.
   let sums = {}; const needs = () => { const key = `${$('method').value} ${roll()}`; if (sums.D !== D || sums.key !== key) sums = { D, key, list: D.pieces.length ? Pattern.fabric(D, Pieces.templates(D, $('method').value), roll()) : [] }; return sums.list; };
+  // Thread per fabric. While the colour picker is open only the picture is drawn again, because rebuilding the list would close it.
+  const threadOf = id => { const f = fabOf(id), t = doc.threads[id] || {}; return { hex: t.hex || f.hex, kind: t.kind || ($('method').value === 'turned' ? 'straight' : 'zigzag'), own: !!t.hex }; };
+  const sew = (id, more) => ({ ...doc, threads: { ...doc.threads, [id]: { ...doc.threads[id], ...more } } });
+  function dye(id, hex) { if (!sliding) { past.push(doc); if (past.length > 60) past.shift(); future = []; sliding = true; } doc = sew(id, { hex }); see(); }
+  const see = () => { if (show !== 'colour') { show = 'colour'; press('show', 'v', show); } draw(); }, sewn = () => $('stitches').checked;
+  $('stitches').onchange = () => { panel(); see(); }; $('wide').addEventListener('input', () => { labels(); see(); });
+  let seams = new Map(), seamsFor = null; function seam(p, kind) { const key = `${$('wide').value}`; if (seamsFor?.D !== D || seamsFor.key !== key) { seams = new Map(); seamsFor = { D, key }; } const k = p.id + kind; if (!seams.has(k)) { const q = new Path2D(); for (const l of Stitch.marks(D, p, kind, +$('wide').value)) l.forEach(([x, y], i) => i ? q.lineTo(x, y) : q.moveTo(x, y)); seams.set(k, q); } return seams.get(k); }
+
+  // ---------- 4: how it looks sewn ----------
+  // Drawn for the part on screen, at its size there, a moment after the last change. Until then the last one stays, stretched to fit.
+  const SIDES = ['Right', 'Bottom right', 'Bottom', 'Bottom left', 'Left', 'Top left', 'Top', 'Top right'], looks = () => ({ cloth: $('weave').value, turned: $('method').value === 'turned', pad: $('pad').value / 10, light: $('light').value * 45, pieces: [...D.pieces].filter(p => p.layer.k < +$('upto').value).sort((a, b) => a.n - b.n), thread: p => sewn() ? threadOf(p.shape.fab) : { kind: 'none' }, seam });
+  let sewnPic = null, sewnWait = 0;
+  function simulate(s) {
+    const mm = D.mm, z = cam.z * s.k / mm, key = [cam.x, cam.y, cam.z, view.width, view.height, sewn(), ...['weave', 'method', 'pad', 'light', 'upto', 'wide'].map(k => $(k).value), JSON.stringify(doc.threads)].join(); if (sewnPic?.D === D && sewnPic.key === key) return; clearTimeout(sewnWait);
+    sewnWait = setTimeout(() => {
+      if (step !== 4 || !doc) return; const x0 = Math.max(0, -cam.x / cam.z * mm), y0 = Math.max(0, -cam.y / cam.z * mm), x1 = Math.min(D.W, (s.w - cam.x) / cam.z * mm), y1 = Math.min(D.H, (s.h - cam.y) / cam.z * mm); if (x1 <= x0 || y1 <= y0) return;
+      const q = z * Math.min(1, Math.sqrt(2.4e6 / ((x1 - x0) * (y1 - y0) * z * z))), w = Math.max(1, Math.round((x1 - x0) * q)), h = Math.max(1, Math.round((y1 - y0) * q)); sewnPic = { D, key, x: x0, y: y0, w: w / q, h: h / q, pic: Sew.bake(D, { x: x0, y: y0, s: q, w, h }, looks()) }; draw();
+    }, 130);
+  }
+  for (const k of ['weave', 'pad', 'light', 'upto']) $(k).addEventListener('input', () => { labels(); see(); });
+  $('png').onclick = async e => {
+    e.target.disabled = true; say('Making the picture…', true); await breathe();
+    try { const s = Math.min(3000 / Math.max(D.W, D.H), 12), c = Sew.bake(D, { x: 0, y: 0, s, w: Math.round(D.W * s), h: Math.round(D.H * s) }, looks()); download(await new Promise(ok => c.toBlob(ok, 'image/png')), `${name}-sewn.png`); say(''); } catch (x) { console.error(x); say('That picture couldn’t be made. Try again.'); }
+    e.target.disabled = false; e.target.focus({ preventScroll: true });
+  };
   $('blendTiny').onclick = () => blend(D.pieces.filter(p => p.tiny).map(p => p.shape.id));
 
   // ---------- panel ----------
@@ -154,10 +180,14 @@
   const press = (box, key, v) => { for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset[key] === v); }, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, swatch = hex => { const i = el('i'); i.style.background = hex; return i; };
   function labels() {
     $('coloursOut').textContent = $('colours').value; $('simplifyOut').textContent = +$('simplify').value || 'Off'; $('smallestOut').textContent = $('smallest').value; $('smoothOut').textContent = +$('smooth').value || 'Off'; $('cornerOut').textContent = +$('corner').value || 'Rounded';
-    $('brushOut').textContent = $('brush').value; $('steadyOut').textContent = +$('steady').value || 'Off'; $('tuckOut').textContent = +$('tuck').value ? `${$('tuck').value} mm` : 'Off';
+    $('brushOut').textContent = $('brush').value; $('steadyOut').textContent = +$('steady').value || 'Off'; $('padOut').textContent = +$('pad').value || 'None'; $('lightOut').textContent = SIDES[$('light').value]; $('uptoOut').textContent = `${$('upto').value} of ${$('upto').max}`; $('wideOut').textContent = `${$('wide').value} mm`; $('tuckOut').textContent = +$('tuck').value ? `${$('tuck').value} mm` : 'Off';
+  }
+  function threadPanel() {
+    const box = $('threadBox'), slot = $(`slot${step}`); if (box.parentNode !== slot) slot.append(box);
+    $('sewing').hidden = !sewn(); fill('threads', doc.fabs.filter(f => D.pieces.some(p => p.shape.fab === f.id)).map(f => { const t = threadOf(f.id); return el('li', {}, el('input', { type: 'color', value: t.hex, data: `t${f.id}`, label: `Thread colour for ${f.name}`, oninput: e => dye(f.id, e.target.value), onchange: e => { dye(f.id, e.target.value); sliding = false; panel(); } }), el('span', {}, `On ${f.name}`, (() => { const s = el('select', { data: `k${f.id}`, label: `Stitch for ${f.name}`, onchange: e => { commit(sew(f.id, { kind: e.target.value })); see(); } }); options(s, Object.entries(Stitch.NAMES), t.kind); return s; })()), t.own ? el('button', { textContent: 'Match', data: `m${f.id}`, label: `Match the thread to ${f.name}`, onclick: () => { commit(sew(f.id, { hex: undefined })); see(); } }) : ''); }));
   }
   function panel() {
-    labels(); $('undo').disabled = !past.length; $('redo').disabled = !future.length; view.className = step === 2 ? tool : ''; if (step < 3) layerPanel();
+    labels(); $('undo').disabled = !past.length; $('redo').disabled = !future.length; view.className = step === 2 ? tool : ''; if (step < 3) layerPanel(); else threadPanel();
     if (step === 1) {
       const { list, bg } = doc.look, live = list.filter(l => l.id !== bg);
       fill('stack', [...live].reverse().map(l => { const i = live.indexOf(l), n = doc.shapes.filter(s => s.fab === l.id).length, b = (d, w, t) => el('button', { textContent: t, disabled: !live[i + d], data: `${d}-${l.id}`, label: `Move ${l.name} ${w}`, onclick: () => { const q = list.slice(), x = q.indexOf(l), y = q.indexOf(live[i + d]); [q[x], q[y]] = [q[y], q[x]]; restack(q); } }); return el('li', {}, swatch(l.hex), el('span', {}, l.name, el('small', { textContent: many(n, 'shape') })), el('div', {}, b(1, 'up', '↑'), b(-1, 'down', '↓'))); }));
@@ -169,7 +199,7 @@
       const cmd = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+'; $('keys').textContent = `${cmd}C copies, ${cmd}V pastes, Delete removes.`;
       const same = n && list.every(s => s.fab === list[0].fab); options($('fab'), [...(n && !same ? [['', 'Several']] : []), ...doc.fabs.map(f => [f.id, f.name + (f.id === doc.bg ? ' (background)' : '')])], n ? (same ? list[0].fab : '') : brushFab);
       fill('fabs', doc.fabs.map(f => { const mine = doc.shapes.filter(s => s.fab === f.id), set = more => edit({ fabs: doc.fabs.map(q => q === f ? { ...q, ...more } : q) }); return el('li', {}, el('input', { type: 'color', value: f.hex, data: `c${f.id}`, label: `${f.name} colour`, onchange: e => set({ hex: e.target.value }) }), el('input', { type: 'text', value: f.name, maxLength: 30, data: `n${f.id}`, label: 'Colour name', onchange: e => set({ name: e.target.value.trim() || Trace.colourName(f.hex) }) }), f.id === doc.bg && !mine.length ? el('small', { textContent: 'Background' }) : mine.length ? el('button', { textContent: `Choose ${mine.length}`, data: `s${f.id}`, onclick: () => { if (tool === 'points') tool = 'move'; picked = mine.map(s => s.id); panel(); draw(); } }) : el('button', { textContent: 'Remove', data: `r${f.id}`, onclick: () => edit({ fabs: doc.fabs.filter(q => q !== f) }) })); }));
-    } else {
+    } else if (step === 3) {
       const n = D.pieces.length; $('sizeNote').textContent = `${(D.W / 10).toFixed(1)} × ${(D.H / 10).toFixed(1)} cm, ${many(n, 'piece')}`; for (const b of ['pdf', 'shop', 'cut']) $(b).disabled = !n;
       const tiny = D.pieces.filter(p => p.tiny), one = tiny.length === 1; $('tiny').hidden = !tiny.length; if (tiny.length) $('tiny').querySelector('p').textContent = `${one ? '1 piece is' : `${tiny.length} pieces are`} very small to cut: ${tiny.slice(0, 8).map(p => p.id).join(', ')}${tiny.length > 8 ? ' and more' : ''}. Stitch over ${one ? 'it' : 'them'} instead, or blend ${one ? 'it' : 'them'} in.`;
       const list = needs(); fill('cloth', doc.fabs.map(f => { const l = [...new Set(D.layers.filter(l => l.fab === f).map(l => l.letter))], back = f.id === doc.bg, q = list.find(q => back ? q.ground : !q.ground && q.name === f.name && q.hex === f.hex), size = q ? `${q.w} × ${q.h} cm${q.off ? `, or ${q.off} cm off the roll` : ', wider than the roll'}` : '', n = q?.n; return el('li', {}, swatch(f.hex), el('span', {}, f.name, el('small', { textContent: back ? 'Background' : f.off ? 'Left out' : n ? `Layer ${l.join(', ')}: ${many(n, 'piece')}` : 'Not used' }), size ? el('small', { textContent: size }) : ''), back ? '' : el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: !f.off, data: `o${f.id}`, onchange: e => edit({ fabs: doc.fabs.map(q => q === f ? { ...q, off: !e.target.checked } : q) }) }), 'Use')); }));
@@ -191,22 +221,28 @@
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); onto(s); g.save(); g.shadowColor = '#2a1a0e40'; g.shadowBlur = 20 * s.k; g.shadowOffsetY = 6 * s.k; g.fillStyle = lines ? '#fff' : fabOf(doc.bg).hex; g.fillRect(0, 0, doc.w, doc.h); g.restore();
     g.save(); g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip(); g.lineJoin = g.lineCap = 'round';
     if (show === 'photo') g.drawImage(im.canvas, 0, 0, doc.w, doc.h);
+    else if (step === 4) { simulate(s); const q = sewnPic; if (q?.D === D) g.drawImage(q.pic, q.x / D.mm, q.y / D.mm, q.w / D.mm, q.h / D.mm); else { g.scale(1 / D.mm, 1 / D.mm); for (const p of looks().pieces) { g.fillStyle = p.layer.hex; g.fill(Shapes.path(p.rings), 'evenodd'); } } }
     else if (step < 3) for (const q of doc.shapes) { onto(s, turn && picked.includes(q.id) ? turn : null); const p = Shapes.path(q.rings); g.fillStyle = soft(fabOf(q.fab).hex); g.fill(p, 'evenodd'); if (lines) { g.lineWidth = 1.2 * px; g.strokeStyle = INK; g.stroke(p); } }
     else {
       for (const q of doc.shapes) if (fabOf(q.fab).off) { g.globalAlpha = lines ? .4 : 1; g.fillStyle = soft(fabOf(q.fab).hex); g.fill(Shapes.path(q.rings), 'evenodd'); g.globalAlpha = 1; }
-      const k = 1 / D.mm, u = px / k; g.scale(k, k); for (const p of [...D.pieces].sort((a, b) => a.n - b.n)) { const q = Shapes.path(p.rings); g.fillStyle = soft(p.layer.hex); g.fill(q, 'evenodd'); if (lines) { g.lineWidth = 1.2 * u; g.strokeStyle = INK; g.stroke(q); } }
+      const k = 1 / D.mm, u = px / k; g.scale(k, k); for (const p of [...D.pieces].sort((a, b) => a.n - b.n)) { const q = Shapes.path(p.rings); g.fillStyle = soft(p.layer.hex); g.fill(q, 'evenodd'); if (lines) { g.lineWidth = 1.2 * u; g.strokeStyle = INK; g.stroke(q); } else if (sewn()) thread(p, u); }
       if (lines) { g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const p of D.pieces) { const t = Math.min(15 * u, p.r * .8); if (t / u < 7) continue; g.font = `700 ${t}px Gabarito, "Trebuchet MS", sans-serif`; g.fillText(p.id, p.x, p.y); } }
       if (cloth) { const q = Shapes.path(cloth.rings); g.lineWidth = 6 * u; g.strokeStyle = '#fff'; g.stroke(q); g.lineWidth = 3 * u; g.strokeStyle = ORANGE; g.stroke(q); }
     }
     if (stroke?.pts && tool === 'pencil') { onto(s); for (const [w, c] of [[4, '#fff'], [2, ORANGE]]) { g.lineWidth = w * px; g.strokeStyle = c; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } }
     else if (stroke?.pts && tool === 'smooth') { onto(s); g.globalAlpha = .3; g.lineWidth = 2 * $('brush').value; g.strokeStyle = ORANGE; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.globalAlpha = 1; }
     else if (stroke?.pts) { onto(s); const l = chosen(), e = mode === 'erase'; g.globalAlpha = e ? .75 : 1; g.lineWidth = 2 * $('brush').value; g.strokeStyle = e ? '#fff' : soft(fabOf(l.length ? l.at(-1).fab : brushFab).hex); g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...stroke.pts.at(-1)); g.stroke(); g.globalAlpha = 1; }
-    g.restore(); if (step === 3) return; g.lineJoin = g.lineCap = 'round';
+    g.restore(); if (step > 2) return; g.lineJoin = g.lineCap = 'round';
     for (const q of chosen()) { onto(s, turn); const p = Shapes.path(q.rings), k = turn ? px / Math.hypot(turn[0], turn[1]) : px; g.lineWidth = 5 * k; g.strokeStyle = '#fff'; g.stroke(p); g.lineWidth = 2.5 * k; g.strokeStyle = ORANGE; g.stroke(p); }
     if (step === 1) return; onto(s); const dot = ([x, y], r, on, square) => { g.beginPath(); square ? g.rect(x - r * px, y - r * px, 2 * r * px, 2 * r * px) : g.arc(x, y, r * px, 0, 7); g.fillStyle = on ? ORANGE : '#fff'; g.fill(); g.lineWidth = 1.8 * px; g.strokeStyle = on ? '#fff' : INK; g.stroke(); };
     if (tool === 'move' && picked.length && !stroke?.m) { const h = handles(); g.lineWidth = 1.2 * px; g.strokeStyle = INK; g.setLineDash([5 * px, 4 * px]); g.strokeRect(h.b[0], h.b[1], h.b[2] - h.b[0], h.b[3] - h.b[1]); g.setLineDash([]); h.corners.forEach(c => dot(c, 6, false, true)); dot(h.turn, 7); }
     if (tool === 'points' && picked.length === 1) { const q = chosen()[0]; if (point) { const h = hands2(q); g.lineWidth = 1.5 * px; g.strokeStyle = INK; for (const p of h.arms) if (p) { g.beginPath(); g.moveTo(...h.at); g.lineTo(...p); g.stroke(); dot(p, 5); } } q.rings.forEach((r, i) => r.curve.to.forEach((c, k) => dot(c.slice(-2), 4.5, point && point.ring === i && point.k === k, true))); }
     if ((tool === 'brush' || tool === 'smooth') && over) { g.beginPath(); g.arc(over[0], over[1], +$('brush').value, 0, 7); g.lineWidth = 3 * px; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 1.5 * px; g.strokeStyle = INK; g.stroke(); }
+  }
+  // A thread with a little shadow, so it also shows on fabric of the same colour.
+  function thread(p, u) {
+    const { hex, kind } = threadOf(p.shape.fab); if (kind === 'none') return; const q = seam(p, kind), w = Math.max(Stitch.WIDE, .9 * u);
+    g.save(); g.translate(.15, .2); g.lineWidth = w + .25; g.strokeStyle = '#0000004d'; g.stroke(q); g.restore(); g.lineWidth = kind === 'satin' ? Math.max(w, .7) : w; g.strokeStyle = hex; g.stroke(q); if (kind === 'satin') { g.lineWidth = .12; g.strokeStyle = '#00000059'; g.stroke(q); }
   }
   // The box around the chosen shapes, a little way out so small shapes can still be grabbed.
   function handles() { const m = 10 / cam.z, q = Shapes.together(chosen()), b = [q[0] - m, q[1] - m, q[2] + m, q[3] + m]; return { b, mid: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], corners: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], turn: [(b[0] + b[2]) / 2, b[1] - 26 / cam.z] }; }
@@ -277,7 +313,7 @@
   $('svg').onclick = $('svg2').onclick = () => download(Shapes.svg(doc.w, doc.h, fabOf(doc.bg).hex, doc.fabs, doc.shapes), `${name}.svg`);
   async function save(b, kind, end) {
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = true; say('Making the file…', true); await breathe();
-    try { const o = { title: name, method: $('method').value, paper: $('paper').value, roll: roll() }, items = Pieces.templates(D, o.method); download(await Pattern[kind](D, o, items), `${name}-${end}`); say(kind === 'cut' ? '' : 'Saved. Print at 100%, with no scaling.'); }
+    try { const o = { title: name, method: $('method').value, paper: $('paper').value, roll: roll(), wide: +$('wide').value, threads: sewn() ? Object.fromEntries(doc.fabs.map(f => [f.id, threadOf(f.id)])) : null }, items = Pieces.templates(D, o.method); download(await Pattern[kind](D, o, items), `${name}-${end}`); say(kind === 'cut' ? '' : 'Saved. Print at 100%, with no scaling.'); }
     catch (e) { console.error(e); say('That file couldn’t be made. Try fewer pieces or a smaller size.'); }
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = false; b.focus({ preventScroll: true });
   }

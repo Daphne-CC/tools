@@ -12,7 +12,7 @@ const Pattern = (() => {
     path(rings, dx, dy, close) { const at = p => { let s = ''; for (let i = 0; i < p.length; i += 2) s += `${n2((p[i] + dx) * K)} ${n2((this.h - p[i + 1] - dy) * K)} `; return s; }; for (const r of rings) { const s = []; Vector.walk(r, (...p) => s.push(at(p) + 'm'), (...p) => s.push(at(p) + 'l'), (...p) => s.push(at(p) + 'c')); this.o.push(s.join(' ') + (close ? ' h' : '')); } }
     shape(rings, { fill, stroke = '#000000', lw = .8, dx = 0, dy = 0 } = {}) { if (fill) this.ink(fill, 'rg'); if (stroke) { this.ink(stroke, 'RG'); this.o.push(`${lw} w`); } this.path(rings, dx, dy, true); this.o.push(fill && stroke ? 'B*' : fill ? 'f*' : 'S'); }
     box(x, y, w, h, o) { this.shape([[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]], o); }
-    lines(runs, { stroke = PINK, lw = .6, dash = [2, 2], dx = 0, dy = 0 } = {}) { if (!runs.length) return; this.ink(stroke, 'RG'); this.o.push(`${lw} w [${dash.join(' ')}] 0 d`); this.path(runs, dx, dy, false); this.o.push('S [] 0 d'); }
+    lines(runs, { stroke = PINK, lw = .6, dash = [2, 2], dx = 0, dy = 0 } = {}) { if (!runs.length) return; this.ink(stroke, 'RG'); this.o.push(`${n2(lw)} w 1 j [${dash.join(' ')}] 0 d`); this.path(runs, dx, dy, false); this.o.push('S [] 0 d 0 j'); }
     text(x, y, s, size = 10, { bold, centre, color = '#000000' } = {}) {
       s = [...s].map(c => c.charCodeAt(0) < 256 ? c : '’‘'.includes(c) ? "'" : '–—'.includes(c) ? '-' : '?').join(''); if (centre) { x -= wide(s, size, bold) / 2; y += size * .35 / K; }
       this.ink(color, 'rg'); this.o.push(`BT /${bold ? 'B' : 'F'} ${n2(size)} Tf ${n2(x * K)} ${n2((this.h - y) * K)} Td (${s.replace(/[\\()]/g, '\\$&')}) Tj ET`);
@@ -65,13 +65,13 @@ const Pattern = (() => {
       const its = items.filter(t => t.layer.fab === fab), least = Math.max(...its.map(t => t.w)), lay = W => { const [p] = shelves(its, W, Infinity, 10), w = five(Math.max(...p.put.map(([t, x]) => x + t.w))), h = five(p.used); return { w, h }; };
       const cost = q => q.w * q.h * (1 + .15 * Math.max(q.w / q.h, q.h / q.w)); // small, but not a long thin strip
       let best = null; for (let i = 0; i <= 12; i++) { const q = lay(least + Math.max(0, usable - least) * i / 12); if (!best || cost(q) < cost(best)) best = q; }
-      return { name: fab.name, hex: fab.hex, n: its.length, letters: [...new Set(its.map(t => t.layer.letter))], ...best, off: least <= usable ? lay(usable).h : 0 };
+      return { id: fab.id, name: fab.name, hex: fab.hex, n: its.length, letters: [...new Set(its.map(t => t.layer.letter))], ...best, off: least <= usable ? lay(usable).h : 0 };
     })];
   }
   const amount = (f, roll) => `${f.w} x ${f.h} cm` + (f.off ? `, or ${f.off} cm off a ${roll} cm roll` : `. Wider than a ${roll} cm roll`);
   // Writes the list and returns where it ends.
-  function shopping(s, x, y, list, roll) {
-    s.text(x, y, 'Fabric needed', 11, { bold: true }); for (const f of list) { y += 5.6; s.box(x, y - 3, 6, 7, { fill: f.hex, lw: .3 }); s.text(x + 8.5, y, f.ground ? `Background: ${f.name}` : `${f.name}: ${f.n} piece${f.n === 1 ? '' : 's'}, layer${f.letters.length > 1 ? 's' : ''} ${f.letters.join(', ')}`, 9.5, { bold: true }); s.text(x + 8.5, y += 4.2, amount(f, roll), 9.5); }
+  function shopping(s, x, y, list, { roll, threads }) {
+    s.text(x, y, 'Fabric needed', 11, { bold: true }); for (const f of list) { y += 5.6; s.box(x, y - 3, 6, 7, { fill: f.hex, lw: .3 }); s.text(x + 8.5, y, f.ground ? `Background: ${f.name}` : `${f.name}: ${f.n} piece${f.n === 1 ? '' : 's'}, layer${f.letters.length > 1 ? 's' : ''} ${f.letters.join(', ')}`, 9.5, { bold: true }); s.text(x + 8.5, y += 4.2, amount(f, roll), 9.5); const t = threads && threads[f.id]; if (t && t.kind !== 'none') { y += 4.4; s.box(x + 8.5, y - 2.6, 7, 2.8, { fill: t.hex, lw: .3 }); s.text(x + 17, y, `${Trace.colourName(t.hex)} thread (${t.hex}), ${Stitch.NAMES[t.kind].toLowerCase()} stitch`, 9.5); } }
     s.text(x, y += 6.5, 'Rounded up, with 1 cm between pieces.', 8.5, { color: '#333333' }); return y;
   }
   const STEPS = {
@@ -86,9 +86,9 @@ const Pattern = (() => {
     const page = foot => { const s = new Sheet(A, B); pages.push(s); s.text(A / 2, B - 5, `${foot}   |   page ${pages.length}   |   print at 100%, no scaling`, 7.5, { centre: true, color: '#333333' }); return s; };
     // cover
     const c = page('Overview'), k = Math.min(85 / D.W, 112 / D.H), small = r => Vector.map(r, ([x, y]) => [x * k + 12, y * k + 12]);
-    c.box(12, 12, D.W * k, D.H * k, { fill: D.back, lw: .4 }); [...D.pieces].sort((p, q) => p.n - q.n).forEach(p => c.shape(p.rings.map(small), { fill: p.layer.hex, stroke: null }));
+    c.box(12, 12, D.W * k, D.H * k, { fill: D.back, lw: .4 }); [...D.pieces].sort((p, q) => p.n - q.n).forEach(p => { c.shape(p.rings.map(small), { fill: p.layer.hex, stroke: null }); const t = o.threads && o.threads[p.layer.fab.id]; if (t) c.lines(Stitch.marks(D, p, t.kind, o.wide).map(small), { stroke: t.hex, lw: Math.max(.15, Stitch.WIDE * k * K), dash: [] }); });
     let y = 20; const x = 104; c.text(x, y, o.title, Math.min(20, 20 * (A - x - 12) / wide(o.title, 20, true)), { bold: true }); c.text(x, y += 9, `Finished size ${(D.W / 10).toFixed(1)} x ${(D.H / 10).toFixed(1)} cm`, 11); c.text(x, y += 6, `Method: ${NAMES[o.method]}, ${items.length} piece${items.length === 1 ? '' : 's'}`, 11);
-    y = shopping(c, x, y + 11, fabric(D, items, o.roll), o.roll);
+    y = shopping(c, x, y + 11, fabric(D, items, o.roll), o);
     y = Math.max(y + 6, 92); c.box(x, y, 30, 30); c.text(x + 15, y + 15, '3 x 3 cm', 9, { bold: true, centre: true }); y = Math.max(138, y + 42); c.text(12, y, 'How to use it', 14, { bold: true });
     STEPS[o.method].forEach((t, i) => { c.text(12, y += 8, `${i + 1}.`, 10, { bold: true }); let l = ''; for (const w of t.split(' ')) { if (wide(`${l} ${w}`, 10) > A - 34) { c.text(19, y, l, 10); y += 5; l = w; } else l = l ? `${l} ${w}` : w; } c.text(19, y, l, 10); });
     // big drawings run over several sheets with a 1 cm overlap
@@ -113,9 +113,9 @@ const Pattern = (() => {
   }
   function shop(D, o, items) {
     const a = new Sheet(Math.max(D.W + 40, 260), D.H + 60); guide(a, D, 20, 40); a.text(20, 20, 'Placement guide, full size, face up', 18, { bold: true }); a.text(20, 29, `Print at 100%. Outer line = ${(D.W / 10).toFixed(1)} x ${(D.H / 10).toFixed(1)} cm. Grey dashes = hidden under a higher piece.`, 11);
-    const W = Math.max(860, 260, ...items.map(t => t.w)), [p] = shelves(items, W, Infinity), list = fabric(D, items, o.roll), b = new Sheet(W + 40, p.used + 90 + 10 * list.length); p.put.forEach(([t, x, y]) => template(b, t, 20 + x, 50 + y));
+    const W = Math.max(860, 260, ...items.map(t => t.w)), [p] = shelves(items, W, Infinity), list = fabric(D, items, o.roll), b = new Sheet(W + 40, p.used + 90 + 15 * list.length); p.put.forEach(([t, x, y]) => template(b, t, 20 + x, 50 + y));
     b.text(20, 20, `Templates, full size, ${o.method === 'fusible' ? 'mirrored for fusible web' : 'face up'}`, 18, { bold: true }); b.text(20, 29, 'Cut on solid lines. See page 1 of the home PDF for the steps.', 11); b.box(W - 80, 34, 100, 10); b.text(W - 30, 39, 'this box is 10 x 1 cm', 11, { bold: true, centre: true });
-    shopping(b, 20, p.used + 66, list, o.roll);
+    shopping(b, 20, p.used + 66, list, o);
     return write(`${o.title}, full size`, [a, b]);
   }
   // One group per fabric, laid out one under the other, in real millimetres.

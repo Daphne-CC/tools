@@ -72,6 +72,7 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
 .list input[type=text]:hover{background:var(--field)}
 .list span{font-size:18px;padding:0 4px;line-height:1.2}
 .list small{display:block;font-size:14px;color:var(--dim)}
+.list select{min-height:44px;font-size:16px;margin-top:4px}
 .list label.check{margin:0;font-size:15px;gap:8px}
 #out{border-top:1px solid var(--line);padding:16px 18px;display:grid;gap:8px}
 .go{background:var(--go);color:#21150d;font-weight:700}
@@ -94,7 +95,7 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
   <div id="panel">
     <a id="home" href="../index.html">All tools</a>
     <h1>Applique pattern</h1>
-    <div class="seg" id="steps" role="group" aria-label="Steps"><button data-s="1" aria-pressed="true"><b>1</b>Vector</button><button data-s="2" aria-pressed="false" disabled><b>2</b>Edit</button><button data-s="3" aria-pressed="false" disabled><b>3</b>Applique</button></div>
+    <div class="seg" id="steps" role="group" aria-label="Steps"><button data-s="1" aria-pressed="true"><b>1</b>Vector</button><button data-s="2" aria-pressed="false" disabled><b>2</b>Edit</button><button data-s="3" aria-pressed="false" disabled><b>3</b>Applique</button><button data-s="4" aria-pressed="false" disabled><b>4</b>Preview</button></div>
     <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
 
     <section data-step="1">
@@ -156,8 +157,28 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
       <label>Tuck under<output id="tuckOut"></output><input type="range" id="tuck" min="0" max="15" step="1" value="6"></label>
       <p>How far pieces run under the ones on top of them.</p>
       <div id="tiny" hidden><h2>Small pieces</h2><p></p><button class="wide" id="blendTiny">Blend in the small ones</button></div>
+      <div id="slot3">
+        <div id="threadBox">
+          <h2>Thread</h2>
+          <label class="check"><input type="checkbox" id="stitches" checked>Show stitches</label>
+          <div id="sewing">
+            <ol class="list" id="threads"></ol>
+            <label>Stitch width<output id="wideOut"></output><input type="range" id="wide" min="1.5" max="6" step="0.5" value="3"></label>
+            <p>For zigzag, satin and blanket stitches. Zoom in to see single stitches.</p>
+          </div>
+        </div>
+      </div>
       <h2>Fabric needed</h2>
       <ol class="list" id="cloth"></ol>
+    </section>
+
+    <section data-step="4" hidden>
+      <p>How it should look once it is sewn. Zoom in to see the weave and the stitches.</p>
+      <label>Fabric<select id="weave"><option value="cotton">Cotton</option><option value="linen">Linen</option><option value="felt">Felt</option></select></label>
+      <label>Padding<output id="padOut"></output><input type="range" id="pad" min="0" max="10" step="1" value="2"></label>
+      <label>Light from<output id="lightOut"></output><input type="range" id="light" min="0" max="7" step="1" value="5"></label>
+      <label id="uptoRow">Layers sewn<output id="uptoOut"></output><input type="range" id="upto" min="0" max="1" step="1" value="1"></label>
+      <div id="slot4"></div>
     </section>
   </div>
   <div id="out" hidden>
@@ -166,12 +187,16 @@ input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
     <div class="row" data-step="2" hidden><button id="svg2">Save SVG</button><button class="go" id="toCloth">Make pattern</button></div>
     <button class="go" id="pdf" data-step="3" hidden>Save pattern PDF</button>
     <div class="row" data-step="3" hidden><button id="shop">Print shop PDF</button><button id="cut">Cut file SVG</button></div>
+    <button data-step="3" id="toSewn" hidden>See it sewn</button>
+    <button class="go" id="png" data-step="4" hidden>Save picture</button>
   </div>
 </aside>
 <script src="trace.js"></script>
 <script src="vector.js"></script>
 <script src="shapes.js"></script>
 <script src="pieces.js"></script>
+<script src="stitch.js"></script>
+<script src="sew.js"></script>
 <script src="pdf.js"></script>
 <script src="app.js"></script>
 </body>
