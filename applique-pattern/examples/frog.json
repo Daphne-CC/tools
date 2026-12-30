@@ -1,0 +1,128 @@
+{
+ "title": "Frog",
+ "image": "frog.png",
+ "height_mm": 1000.0,
+ "method": "fusible",
+ "paper": "A4",
+ "colors": {
+  "orange": "#EC5D2A",
+  "black": "#191005",
+  "blue": "#4776D2",
+  "navy": "#19022E",
+  "lime": "#CBDD48"
+ },
+ "background": "orange",
+ "panel_px": [
+  26,
+  26,
+  1251,
+  1718
+ ],
+ "layers": [
+  {
+   "name": "stars",
+   "prefix": "S",
+   "color": "lime",
+   "outside": "frog",
+   "min_mm2": 60,
+   "smooth_mm": 0.7,
+   "bridge_mm": 80
+  },
+  {
+   "name": "frog",
+   "prefix": "F",
+   "color": "blue",
+   "covers": [
+    "black"
+   ],
+   "add_px": [
+    {
+     "ellipse": [
+      538,
+      452,
+      14.5,
+      31,
+      0
+     ]
+    },
+    {
+     "ellipse": [
+      743.5,
+      451,
+      14.5,
+      27,
+      0
+     ]
+    }
+   ],
+   "largest_only": true
+  },
+  {
+   "name": "markings",
+   "prefix": "B",
+   "color": "black",
+   "inside": "frog",
+   "base": "frog",
+   "smooth_mm": 1.5,
+   "cut_px": [
+    {
+     "line": [
+      [
+       726,
+       452
+      ],
+      [
+       722,
+       470
+      ],
+      [
+       720,
+       484
+      ],
+      [
+       721,
+       500
+      ]
+     ],
+     "width_mm": 4
+    }
+   ],
+   "outside": "eyes"
+  },
+  {
+   "name": "eyes",
+   "prefix": "E",
+   "color": "lime",
+   "inside": "frog",
+   "smooth_mm": 0.7,
+   "add_px": [
+    {
+     "ellipse": [
+      538,
+      452,
+      14.5,
+      31,
+      0
+     ]
+    },
+    {
+     "ellipse": [
+      743.5,
+      451,
+      14.5,
+      27,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "name": "pupils",
+   "prefix": "P",
+   "color": "black",
+   "inside": "eyes",
+   "smooth_mm": 0.7
+  }
+ ],
+ "border": "navy"
+}

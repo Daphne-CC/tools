@@ -27,5 +27,12 @@ window.TOOLS = [
     about: 'Cut a picture into squares and shuffle them by hand, in a loop, or with a slot machine button.',
     cover: 'cover.webp',
     alt: 'A sunflower cut into squares, whole on the left and scrambled towards the right'
+  },
+  {
+    folder: 'applique-pattern',
+    name: 'Applique pattern',
+    about: 'Turn any picture into vector shapes, edit them, then save a full-size sewing pattern to cut and sew.',
+    cover: 'cover.webp',
+    alt: 'A blue and black frog, printed on the left half and drawn as numbered pattern pieces on the right'
   }
 ];
