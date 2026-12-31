@@ -4,192 +4,131 @@
 <meta charset="utf-8">
 <title>Applique pattern</title>
 <meta name="description" content="Turn any picture into vector shapes, edit them, and make a full-size applique sewing pattern.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="../ui/ui.css">
+<script src="../tools.js"></script>
+<script src="../ui/ui.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#21150d);--ink:light-dark(#2a1a0e,#fbf3e6);--dim:light-dark(#6d5b4c,#c4b09c);--line:light-dark(#e2d8ce,#4a3627);--field:light-dark(#f4eee8,#352418);--on:light-dark(#2a1a0e,#fbf3e6);--onink:light-dark(#fff,#21150d);--go:#e07b2a}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Gabarito,"Trebuchet MS",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 336px;grid-template-rows:minmax(0,1fr);overflow:hidden}
-button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;border:0;background:var(--field);border-radius:10px;min-height:48px;padding:0 14px;width:100%}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-[hidden]{display:none!important}
-#stage{position:relative;overflow:hidden;background:#d9d2c8;color:#2a1a0e}
 #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
-#view:focus-visible{outline-offset:-5px}
+#view:focus-visible{outline-offset:-6px}
 #view.held{cursor:grabbing}
 #view.brush,#view.pencil,#view.smooth{cursor:crosshair}
 #view.points{cursor:default}
-#empty{position:absolute;inset:clamp(16px,4vw,56px);width:auto;background:none;border:4px dashed #2a1a0e55;border-radius:18px;font-size:clamp(24px,3vw,40px);font-weight:700;line-height:1.15}
-#empty:hover{border-color:#2a1a0e}
-#empty small{display:block;font-size:17px;font-weight:400;margin-top:10px}
-#msg{position:absolute;top:16px;left:16px;right:16px;margin:auto;width:fit-content;max-width:460px;background:#2a1a0e;color:#fff;border-radius:12px;padding:12px 16px}
-#drop{position:absolute;inset:12px;border:4px dashed #fff;border-radius:18px;background:#2a1a0ecc;color:#fff;display:grid;place-items:center;font-size:28px;pointer-events:none}
-#bar{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}
-#bar .seg{margin:0;background:#fff;color:#2a1a0e;pointer-events:auto;box-shadow:0 4px 14px #2a1a0e33}
-#bar .seg button{padding:0 16px;width:auto}
-#bar .seg button[aria-pressed=true]{background:#2a1a0e;color:#fff}
-aside{display:flex;flex-direction:column;border-left:1px solid var(--line)}
-#panel{flex:1;overflow-y:auto;padding:18px}
-#home{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0 0;color:var(--dim);font-size:15px}
-#home:hover{color:var(--ink)}
-h1{font-size:32px;line-height:1.05;margin:0 0 12px;font-weight:700}
-h2{font-size:22px;line-height:1.1;margin:32px 0 0;padding-top:22px;border-top:1px solid var(--line)}
-.fill{background:var(--on);color:var(--onink);font-weight:500}
-label{display:grid;grid-template-columns:1fr auto;margin-top:24px;font-size:18px}
-output{color:var(--dim)}
-#panel p{color:var(--dim);margin:12px 0 0}
-input[type=number]{width:96px;min-height:48px;padding:0 10px;border:0;border-radius:10px;background:var(--field)}
-label.size{align-items:center}
-select{grid-column:1/-1;width:100%;min-height:48px;margin-top:6px;padding:0 40px 0 14px;border:0;border-radius:10px;cursor:pointer;appearance:none;-webkit-appearance:none;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23e07b2a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2 2 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center}
-option{background:var(--bg);color:var(--ink)}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;margin-top:16px;background:var(--field);border-radius:12px}
-.seg button{min-height:44px;border-radius:8px;background:none;padding:0 6px}
-.seg button[aria-pressed=true]{background:var(--on);color:var(--onink)}
-label.check{display:flex;align-items:center;gap:12px;min-height:44px;margin-top:6px;cursor:pointer;font-size:16px}
-.check input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--go)}
-input[type=range]{grid-column:1/-1;width:100%;height:32px;margin:0;cursor:pointer;appearance:none;-webkit-appearance:none;background:linear-gradient(var(--line),var(--line)) center/100% 4px no-repeat}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:var(--go);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--line)}
-input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--go);border:3px solid var(--bg)}
-#steps{margin-top:0}
-#tool{grid-auto-columns:auto}
-#tool button{font-size:15px;padding:0 6px}
-#steps button{line-height:1.1;font-size:15px;padding:6px 2px}
-#steps b{display:block;font-size:18px;font-weight:700}
-#open{margin-top:16px}
-#panel button.wide,#panel .row{margin-top:8px}
-#panel h3{font-size:18px;font-weight:500;margin:24px 0 0}
-.list{list-style:none;margin:8px 0 0;padding:0}
-.list>li{border-bottom:1px solid var(--line);padding:8px 0;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:6px;align-items:center}
-.list button{min-height:44px;width:auto;min-width:44px;padding:0 10px}
-.list div{display:flex;gap:4px}
-.list input[type=color],.list i{width:44px;height:44px;border-radius:10px}
-.list i{border:1px solid var(--line)}
-input[type=color]{padding:4px;border:0;background:var(--field);cursor:pointer}
-.list input[type=text]{width:100%;min-height:44px;border:0;border-radius:10px;padding:0 10px;background:none;font-size:18px}
-.list input[type=text]:hover{background:var(--field)}
-.list span{font-size:18px;padding:0 4px;line-height:1.2}
-.list small{display:block;font-size:14px;color:var(--dim)}
-.list select{min-height:44px;font-size:16px;margin-top:4px}
-.list label.check{margin:0;font-size:15px;gap:8px}
-#out{border-top:1px solid var(--line);padding:16px 18px;display:grid;gap:8px}
-.go{background:var(--go);color:#21150d;font-weight:700}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media(max-width:640px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:46% minmax(0,1fr)}aside{border:0;min-height:0}#panel{padding:14px 16px}h1{font-size:28px}#out{padding:12px 16px}#bar{bottom:8px;left:8px;right:8px;flex-wrap:nowrap}#bar .seg button{padding:0 10px}}
+#bar{left:18px;right:18px;bottom:18px;justify-content:center;pointer-events:none}
+#bar .seg{pointer-events:auto}
+#steps button{flex:1 1 0;flex-direction:column;gap:0;min-height:52px;padding:4px 2px;font-size:13px}
+#steps b{font:500 13px/18px var(--mono)}
+#tool button{flex:1 1 auto;padding:0 4px;font-size:14px}
+@media(max-width:640px){#bar{left:8px;right:8px;bottom:10px;gap:8px;flex-wrap:nowrap}#bar .seg button{padding:0 9px;font-size:14px}}
 </style>
 </head>
-<body>
-<main id="stage">
-  <canvas id="view" tabindex="0" role="application" aria-label="Your drawing. Tab chooses the next piece or shape in steps 1 and 2. While editing, arrow keys move it, Delete removes it. Plus and minus zoom, zero fits it to the window." hidden></canvas>
-  <button id="empty">Drop a picture here<small>or click to choose a PNG, JPG or HEIC</small></button>
-  <div id="bar" hidden>
-    <div class="seg" id="show" role="group" aria-label="What to show"><button data-v="photo" aria-pressed="false">Picture</button><button data-v="colour" aria-pressed="true">Colour</button><button data-v="lines" aria-pressed="false">Outlines</button></div>
-    <div class="seg" role="group" aria-label="Zoom"><button id="less" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="more" aria-label="Zoom in">+</button></div>
+<body class="tool">
+<nav id="nav"></nav>
+<script>UI.nav('applique-pattern')</script>
+<main>
+  <h1>Applique pattern</h1>
+  <div id="stage">
+    <canvas id="view" tabindex="0" role="application" aria-label="Your drawing. Tab chooses the next piece or shape in steps 1 and 2. While editing, arrow keys move it, Delete removes it. Plus and minus zoom, zero fits it to the window." hidden></canvas>
+    <button id="empty"><span><i class="sprite" data-sprite="applique-pattern" aria-hidden="true"></i><span class="mouse" style="all:unset">Drop a picture here</span><span class="touch" style="all:unset">Choose a picture</span><small>PNG, JPG or HEIC. It stays on your device.</small><b data-icon="load">Open image</b></span></button>
+    <div class="float" id="bar" hidden>
+      <div class="seg" id="show" role="group" aria-label="What to show"><button data-v="photo" aria-pressed="false">Picture</button><button data-v="colour" aria-pressed="true">Colour</button><button data-v="lines" aria-pressed="false">Outlines</button></div>
+      <div class="seg" role="group" aria-label="Zoom"><button id="less" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="more" aria-label="Zoom in">+</button></div>
+    </div>
+    <div id="msg" role="status" hidden></div>
+    <div id="drop" hidden><span>Drop your picture</span></div>
   </div>
-  <div id="msg" role="status" hidden></div>
-  <div id="drop" hidden>Drop your picture</div>
+  <div id="strip" hidden>
+    <button id="undo" data-icon="undo" disabled>Undo</button><button id="redo" data-icon="redo" disabled>Redo</button>
+    <button data-step="1" id="svg" data-icon="save">Save SVG</button><button class="main" data-step="1" id="toEdit" data-icon="next">Edit shapes</button>
+    <button data-step="2" id="svg2" data-icon="save" hidden>Save SVG</button><button class="main" data-step="2" id="toCloth" data-icon="next" hidden>Make pattern</button>
+    <button data-step="3" id="shop" data-icon="print" hidden>Print shop PDF</button><button data-step="3" id="cut" data-icon="cut" hidden>Cut file SVG</button><button data-step="3" id="toSewn" data-icon="eye" hidden>See it sewn</button><button class="main" data-step="3" id="pdf" data-icon="save" hidden>Save pattern PDF</button>
+    <button class="main" data-step="4" id="png" data-icon="save" hidden>Save picture</button>
+  </div>
 </main>
-<aside>
-  <div id="panel">
-    <a id="home" href="../index.html">All tools</a>
-    <h1>Applique pattern</h1>
-    <div class="seg" id="steps" role="group" aria-label="Steps"><button data-s="1" aria-pressed="true"><b>1</b>Vector</button><button data-s="2" aria-pressed="false" disabled><b>2</b>Edit</button><button data-s="3" aria-pressed="false" disabled><b>3</b>Applique</button><button data-s="4" aria-pressed="false" disabled><b>4</b>Preview</button></div>
-    <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
+<aside id="panel">
+  <div class="set"><div class="seg" id="steps" role="group" aria-label="Steps"><button data-s="1" aria-pressed="true"><b>1</b>Vector</button><button data-s="2" aria-pressed="false" disabled><b>2</b>Edit</button><button data-s="3" aria-pressed="false" disabled><b>3</b>Applique</button><button data-s="4" aria-pressed="false" disabled><b>4</b>Preview</button></div></div>
+  <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
 
-    <section data-step="1">
-      <button class="fill" id="open">Open image</button>
-      <p id="intro">Turns a picture into clean vector shapes. Next you can edit them, then make a full-size sewing pattern. Bold, flat colours work best. Photos work too, with fewer colours.</p>
-      <div class="ready" hidden>
-        <label>Colours<output id="coloursOut"></output><input type="range" id="colours" min="2" max="14" step="1" value="5"></label>
-        <label>Simplify<output id="simplifyOut"></output><input type="range" id="simplify" min="0" max="12" step="0.5" value="1"></label>
-        <label>Smallest shape<output id="smallestOut"></output><input type="range" id="smallest" min="2" max="80" step="1" value="8"></label>
-        <label>Smooth edges<output id="smoothOut"></output><input type="range" id="smooth" min="0" max="10" step="0.5" value="2"></label>
-        <label>Sharp corners<output id="cornerOut"></output><input type="range" id="corner" min="0" max="10" step="1" value="6"></label>
-        <label class="check"><input type="checkbox" id="whole" checked>Whole shapes underneath</label>
-        <p>Makes fewer, larger pieces that lie on top of each other. Hidden parts are filled in with a simple shape.</p>
-        <h2>Colours, top first</h2>
-        <p>Move a colour down to make it the base for the ones above.</p>
-        <ol class="list" id="stack"></ol>
-        <label>Background<select id="bg"></select></label>
-        <div id="slot1">
-          <div id="layers">
-            <h2>Layers, top first</h2>
-            <p id="layerHint"></p>
-            <ol class="list" id="layerList"></ol>
-            <div class="row" id="apart"><button id="over">New layer above</button><button id="below">New layer below</button></div>
-            <button class="wide" id="byColour">Back to layers by colour</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section data-step="2" hidden>
-      <div class="seg" id="tool" role="group" aria-label="Editing tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="brush" aria-pressed="false">Brush</button><button data-t="pencil" aria-pressed="false">Pencil</button><button data-t="smooth" aria-pressed="false">Smooth</button><button data-t="points" aria-pressed="false">Points</button></div>
-      <p id="hint"></p>
-      <div id="brushRow" hidden>
-        <div class="seg" id="mode" role="group" aria-label="What the brush does"><button data-m="add" aria-pressed="true">Add</button><button data-m="erase" aria-pressed="false">Erase</button></div>
-        <label>Size<output id="brushOut"></output><input type="range" id="brush" min="1" max="80" step="1" value="12"></label>
-      </div>
-      <label id="steadyRow" hidden>Smooth as you draw<output id="steadyOut"></output><input type="range" id="steady" min="0" max="10" step="1" value="4"></label>
-      <label class="check" id="linkRow" hidden><input type="checkbox" id="link" checked>Shapes sharing the edge follow</label>
-      <h3 id="count"></h3>
-      <label id="fabRow">Colour<select id="fab"></select></label>
-      <div id="acts">
-        <div class="row"><button id="copy">Duplicate</button><button id="away">Delete</button></div>
-        <p id="keys"></p>
-        <button class="wide" id="joinUp">Join into one shape</button>
-        <button class="wide" id="melt">Blend into its surroundings</button>
-      </div>
-      <div id="slot2"></div>
+  <section data-step="1">
+    <div class="set"><button class="wide" id="open" data-icon="load">Open image</button><p id="intro">Turns a picture into clean vector shapes. Next you can edit them, then make a full-size sewing pattern. Bold, flat colours work best. Photos work too, with fewer colours.</p></div>
+    <div class="ready" hidden>
+      <label>Colours<output id="coloursOut"></output><input type="range" id="colours" min="2" max="14" step="1" value="5"></label>
+      <label>Simplify<output id="simplifyOut"></output><input type="range" id="simplify" min="0" max="12" step="0.5" value="1"></label>
+      <label>Smallest shape<output id="smallestOut"></output><input type="range" id="smallest" min="2" max="80" step="1" value="8"></label>
+      <label>Smooth edges<output id="smoothOut"></output><input type="range" id="smooth" min="0" max="10" step="0.5" value="2"></label>
+      <label>Sharp corners<output id="cornerOut"></output><input type="range" id="corner" min="0" max="10" step="1" value="6"></label>
+      <label class="check">Whole shapes underneath<input type="checkbox" role="switch" id="whole" checked></label>
+      <div class="set"><p>Makes fewer, larger pieces that lie on top of each other. Hidden parts are filled in with a simple shape.</p></div>
       <h2>Colours</h2>
-      <ol class="list" id="fabs"></ol>
-      <button class="wide" id="addFab">Add a colour</button>
-    </section>
-
-    <section data-step="3" hidden>
-      <label class="size">Finished height, cm<input type="number" id="height" min="5" max="300" step="0.5" value="60" inputmode="decimal"></label>
-      <p id="sizeNote"></p>
-      <label>Method<select id="method"><option value="fusible">Iron-on (fusible web)</option><option value="turned">Turned edge, 6 mm seam</option><option value="laser">Cutting machine</option></select></label>
-      <label>Paper<select id="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>
-      <label class="size">Fabric roll width, cm<input type="number" id="roll" min="30" max="400" step="1" value="110" inputmode="decimal"></label>
-      <label>Tuck under<output id="tuckOut"></output><input type="range" id="tuck" min="0" max="15" step="1" value="6"></label>
-      <p>How far pieces run under the ones on top of them.</p>
-      <div id="tiny" hidden><h2>Small pieces</h2><p></p><button class="wide" id="blendTiny">Blend in the small ones</button></div>
-      <div id="slot3">
-        <div id="threadBox">
-          <h2>Thread</h2>
-          <label class="check"><input type="checkbox" id="stitches" checked>Show stitches</label>
-          <div id="sewing">
-            <ol class="list" id="threads"></ol>
-            <label>Stitch width<output id="wideOut"></output><input type="range" id="wide" min="1.5" max="6" step="0.5" value="3"></label>
-            <p>For zigzag, satin and blanket stitches. Zoom in to see single stitches.</p>
-          </div>
+      <div class="set"><p>Top one first. Move a colour down to make it the base for the ones above.</p></div>
+      <ol class="list" id="stack"></ol>
+      <label>Background<select id="bg"></select></label>
+      <div id="slot1">
+        <div id="layers">
+          <h2>Layers</h2>
+          <div class="set"><p id="layerHint"></p></div>
+          <label class="check touch" id="severalRow">Choose several shapes<input type="checkbox" role="switch" id="several"></label>
+          <ol class="list" id="layerList"></ol>
+          <div class="set even" id="apart"><button id="over">New layer above</button><button id="below">New layer below</button></div>
+          <div class="set" id="byColourRow"><button class="wide" id="byColour">Back to layers by colour</button></div>
         </div>
       </div>
-      <h2>Fabric needed</h2>
-      <ol class="list" id="cloth"></ol>
-    </section>
+    </div>
+  </section>
 
-    <section data-step="4" hidden>
-      <p>How it should look once it is sewn. Zoom in to see the weave and the stitches.</p>
-      <label>Fabric<select id="weave"><option value="cotton">Cotton</option><option value="linen">Linen</option><option value="felt">Felt</option></select></label>
-      <label>Padding<output id="padOut"></output><input type="range" id="pad" min="0" max="10" step="1" value="2"></label>
-      <label>Light from<output id="lightOut"></output><input type="range" id="light" min="0" max="7" step="1" value="5"></label>
-      <label id="uptoRow">Layers sewn<output id="uptoOut"></output><input type="range" id="upto" min="0" max="1" step="1" value="1"></label>
-      <div id="slot4"></div>
-    </section>
-  </div>
-  <div id="out" hidden>
-    <div class="row"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
-    <div class="row" data-step="1"><button id="svg">Save SVG</button><button class="go" id="toEdit">Edit shapes</button></div>
-    <div class="row" data-step="2" hidden><button id="svg2">Save SVG</button><button class="go" id="toCloth">Make pattern</button></div>
-    <button class="go" id="pdf" data-step="3" hidden>Save pattern PDF</button>
-    <div class="row" data-step="3" hidden><button id="shop">Print shop PDF</button><button id="cut">Cut file SVG</button></div>
-    <button data-step="3" id="toSewn" hidden>See it sewn</button>
-    <button class="go" id="png" data-step="4" hidden>Save picture</button>
-  </div>
+  <section data-step="2" hidden>
+    <div class="set"><div class="seg" id="tool" role="group" aria-label="Editing tool"><button data-t="move" aria-pressed="true">Move</button><button data-t="brush" aria-pressed="false">Brush</button><button data-t="pencil" aria-pressed="false">Pencil</button><button data-t="smooth" aria-pressed="false">Smooth</button><button data-t="points" aria-pressed="false">Points</button></div>
+    <p id="hint"></p></div>
+    <div id="brushRow" hidden>
+      <div class="set" id="modeRow"><div class="seg" id="mode" role="group" aria-label="What the brush does"><button data-m="add" aria-pressed="true">Add</button><button data-m="erase" aria-pressed="false">Erase</button></div></div>
+      <label>Size<output id="brushOut"></output><input type="range" id="brush" min="1" max="80" step="1" value="12"></label>
+    </div>
+    <label id="steadyRow" hidden>Smooth as you draw<output id="steadyOut"></output><input type="range" id="steady" min="0" max="10" step="1" value="4"></label>
+    <label class="check" id="linkRow" hidden>Shapes sharing the edge follow<input type="checkbox" role="switch" id="link" checked></label>
+    <h2 id="count"></h2>
+    <label id="fabRow">Colour<select id="fab"></select></label>
+    <div id="acts">
+      <div class="set even"><button id="copy" data-icon="copy">Duplicate</button><button class="danger" id="away" data-icon="trash">Delete</button><button class="wide" id="joinUp">Join into one shape</button><button class="wide" id="melt">Blend into its surroundings</button><p id="keys" class="mouse"></p></div>
+    </div>
+    <div id="slot2"></div>
+    <h2>Colours</h2>
+    <ol class="list" id="fabs"></ol>
+    <div class="set"><button class="wide" id="addFab">Add a colour</button></div>
+  </section>
+
+  <section data-step="3" hidden>
+    <label class="size">Finished height, cm<input type="number" id="height" min="5" max="300" step="0.5" value="60" inputmode="decimal"></label>
+    <div class="set"><p id="sizeNote"></p></div>
+    <label>Method<select id="method"><option value="fusible">Iron-on (fusible web)</option><option value="turned">Turned edge, 6 mm seam</option><option value="laser">Cutting machine</option></select></label>
+    <label>Paper<select id="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>
+    <label class="size">Fabric roll width, cm<input type="number" id="roll" min="30" max="400" step="1" value="110" inputmode="decimal"></label>
+    <label>Tuck under<output id="tuckOut"></output><input type="range" id="tuck" min="0" max="15" step="1" value="6"></label>
+    <div class="set"><p>How far pieces run under the ones on top of them.</p></div>
+    <div id="tiny" hidden><h2>Small pieces</h2><div class="set"><p></p><button class="wide" id="blendTiny">Blend in the small ones</button></div></div>
+    <div id="slot3">
+      <div id="threadBox">
+        <h2>Thread</h2>
+        <label class="check">Show stitches<input type="checkbox" role="switch" id="stitches" checked></label>
+        <div id="sewing">
+          <ol class="list" id="threads"></ol>
+          <label>Stitch width<output id="wideOut"></output><input type="range" id="wide" min="1.5" max="6" step="0.5" value="3"></label>
+          <div class="set"><p>For zigzag, satin and blanket stitches. Zoom in to see single stitches.</p></div>
+        </div>
+      </div>
+    </div>
+    <h2>Fabric needed</h2>
+    <ol class="list" id="cloth"></ol>
+  </section>
+
+  <section data-step="4" hidden>
+    <div class="set"><p>How it should look once it is sewn. Zoom in to see the weave and the stitches.</p></div>
+    <label>Fabric<select id="weave"><option value="cotton">Cotton</option><option value="linen">Linen</option><option value="felt">Felt</option></select></label>
+    <label>Padding<output id="padOut"></output><input type="range" id="pad" min="0" max="10" step="1" value="2"></label>
+    <label>Light from<output id="lightOut"></output><input type="range" id="light" min="0" max="7" step="1" value="5"></label>
+    <label id="uptoRow">Layers sewn<output id="uptoOut"></output><input type="range" id="upto" min="0" max="1" step="1" value="1"></label>
+    <div id="slot4"></div>
+  </section>
 </aside>
 <script src="trace.js"></script>
 <script src="vector.js"></script>

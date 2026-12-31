@@ -4,51 +4,63 @@
 <meta charset="utf-8">
 <title>Tools</title>
 <meta name="description" content="A library of small creative tools that run in the browser.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;700&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="ui/ui.css">
+<script src="tools.js"></script>
+<script src="ui/ui.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#21150d);--ink:light-dark(#2a1a0e,#fbf3e6);--dim:light-dark(#6d5b4c,#c4b09c);--line:light-dark(#e2d8ce,#4a3627);--go:#e07b2a}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:18px/1.4 Gabarito,"Trebuchet MS",system-ui,sans-serif;display:grid;grid-template-columns:minmax(320px,2fr) 3fr}
-header{padding:clamp(20px,3vw,44px) clamp(20px,3vw,44px) 0}
-h1{font-size:clamp(56px,8vw,120px);line-height:.9;letter-spacing:-.03em;margin:0 0 clamp(28px,6vh,72px)}
-ul{list-style:none;margin:0;padding:0}
-li{border-top:1px solid var(--line)}
-li:last-child{border-bottom:1px solid var(--line)}
-a{display:block;padding:20px 0 22px;color:inherit;text-decoration:none}
-a b{display:block;font-size:clamp(28px,2.6vw,40px);line-height:1.1;font-weight:700;text-wrap:balance}
-a span{display:block;color:var(--dim);max-width:34ch;margin-top:8px;text-wrap:pretty}
-a:hover b,a:focus-visible b{color:var(--go)}
-:focus-visible{outline:3px solid var(--go);outline-offset:4px}
-a img{display:none}
-#stage{position:sticky;top:0;height:100vh;overflow:hidden;background:#d9d2c8;cursor:pointer}
-#stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
-#stage img.on{opacity:1}
-@media(prefers-reduced-motion:no-preference){#stage img{transition:opacity .25s}}
-@media(max-width:760px){body{display:block;padding-bottom:32px}#stage{display:none}a img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;margin-bottom:16px}h1{margin-bottom:28px}}
+h1{margin:0;padding:16px 0 34px 20px;font:400 430px/284px var(--sign);white-space:nowrap;overflow:hidden}
+#menu{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));margin:0;padding:0;list-style:none}
+#menu li{grid-column:span 4;border-top:1px solid var(--rule)}
+#menu li:nth-child(5n+1){grid-column:span 7}#menu li:nth-child(5n+2){grid-column:span 5}
+#menu li:nth-child(5n+2),#menu li:nth-child(5n+4),#menu li:nth-child(5n){border-left:1px solid var(--rule)}
+#menu a{display:grid;grid-template-rows:auto 1fr;height:100%;text-decoration:none}
+#menu a:focus-visible{outline-offset:-8px}
+/* The cover, turned into black and white dots by CSS alone: big pixels, a 4 x 4 pattern laid over them, then contrast up to the maximum. */
+.cover{position:relative;height:380px;overflow:hidden;background:#000}
+li:nth-child(5n+3) .cover,li:nth-child(5n+4) .cover,li:nth-child(5n) .cover{height:280px}
+.cover canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.dots{position:absolute;inset:0;filter:contrast(60);isolation:isolate}
+.dots canvas{filter:grayscale(1) contrast(2.2) brightness(.72)}
+.negative .dots canvas{filter:grayscale(1) invert(1) contrast(1.9) brightness(1.15)}
+.dots::after{content:"";position:absolute;inset:0;opacity:.5;background:var(--bayer) 0 0/12px 12px;image-rendering:pixelated}
+.cover::after{content:"";position:absolute;inset:0;background:var(--tint);mix-blend-mode:multiply}
+.name{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 16px;align-items:start;padding:18px 20px 20px;border-top:1px solid var(--rule)}
+.name strong{display:block;font:400 42px/38px var(--small-sign)}
+.name em{display:block;margin-top:8px;font:400 15px/22px var(--text);color:var(--dim);max-width:44ch}
+@media(hover:hover){#menu a:hover .dots,#menu a:hover .cover::after{visibility:hidden}#menu a:hover .name{background:var(--ink);color:var(--onink)}#menu a:hover em{color:var(--onink)}#menu a:hover .sprite{background-color:#000;box-shadow:0 0 0 2px #000}}
+#menu a:focus-visible .dots,#menu a:focus-visible .cover::after{visibility:hidden}
+@media(max-width:1000px){h1{font-size:258px;line-height:172px;padding-bottom:26px}#menu li:nth-child(n){grid-column:span 6;border-left:0}#menu li:nth-child(even){border-left:1px solid var(--rule)}#menu li:last-child:nth-child(odd){grid-column:1/-1}li:nth-child(n) .cover{height:280px}}
+@media(max-width:640px){h1{font-size:172px;line-height:120px;padding:14px 0 22px 20px}#menu li:nth-child(n){grid-column:1/-1;border-left:0}li:nth-child(n) .cover{height:216px}}
+@media(max-width:380px){h1{font-size:129px;line-height:90px}}
 </style>
 </head>
 <body>
-<header>
-  <h1>Tools</h1>
-  <nav aria-label="Tools"><ul id="menu"></ul></nav>
-</header>
-<div id="stage" aria-hidden="true"></div>
-<script src="tools.js"></script>
+<nav id="nav"></nav>
+<script>UI.nav('')</script>
+<h1>Tools</h1>
+<main><ul id="menu"></ul></main>
 <script>
-const menu = document.getElementById('menu'), stage = document.getElementById('stage');
-let current = 0;
-const show = i => { current = i; [...stage.children].forEach((im, k) => im.classList.toggle('on', k === i)); };
+// ---------- the menu, made from tools.js ----------
+const PIXEL = 3, TINTS = ['#cbabff', '#e0e0e0', '#a9f54b'], covers = [];
+const bayer = document.createElement('canvas'), b = bayer.getContext('2d'); bayer.width = bayer.height = 4;
+[0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].forEach((v, i) => { const g = Math.round((v + .5) * 16); b.fillStyle = `rgb(${g},${g},${g})`; b.fillRect(i % 4, i >> 2, 1, 1); });
+document.documentElement.style.setProperty('--bayer', `url(${bayer.toDataURL()})`);
+// draws the cover small, so that every pixel of it shows as a square of PIXEL x PIXEL
+function draw({ im, box, sheets }) {
+  if (!im.naturalWidth) return; const w = Math.ceil(box.clientWidth / PIXEL), h = Math.ceil(box.clientHeight / PIXEL), k = Math.max(w / im.naturalWidth, h / im.naturalHeight), W = im.naturalWidth * k, H = im.naturalHeight * k;
+  for (const c of sheets) { c.width = w; c.height = h; c.style.width = w * PIXEL + 'px'; c.style.height = h * PIXEL + 'px'; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, (w - W) / 2, (h - H) / 2, W, H); }
+}
+const el = (t, o = {}, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
 TOOLS.forEach((t, i) => {
-  const li = document.createElement('li'), a = document.createElement('a'), src = `${t.folder}/${t.cover}`;
-  const pic = alt => Object.assign(document.createElement('img'), { src, alt });
-  a.href = `${t.folder}/index.html`; // spelled out so the menu also works when opened straight from disk
-  a.append(pic(t.alt), Object.assign(document.createElement('b'), { textContent: t.name }), Object.assign(document.createElement('span'), { textContent: t.about }));
-  for (const e of ['mouseenter', 'focus']) a.addEventListener(e, () => show(i));
-  li.append(a); menu.append(li); stage.append(pic(''));
+  const sheets = [el('canvas'), el('canvas')], dots = el('div', { className: 'dots' }, sheets[1]), box = el('div', { className: 'cover' }, sheets[0], dots), im = new Image(); box.classList.toggle('negative', !!t.negative);
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', t.alt); box.style.setProperty('--tint', TINTS[i % 3]);
+  // index.html is spelled out so the menu also works when opened straight from disk
+  document.getElementById('menu').append(el('li', {}, el('a', { href: `${t.folder}/index.html` }, box, el('div', { className: 'name' }, UI.sprite(t.folder), el('span', {}, el('strong', { textContent: t.name }), el('em', { textContent: t.about }))))));
+  const c = { im, box, sheets }; covers.push(c); im.onload = () => draw(c); im.src = `${t.folder}/${t.cover}`;
 });
-stage.onclick = () => { menu.children[current].firstChild.click(); };
-show(0);
+addEventListener('resize', () => covers.forEach(draw));
 </script>
 </body>
 </html>

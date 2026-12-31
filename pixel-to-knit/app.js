@@ -4,8 +4,8 @@
     knit: { height: .88, thick: 1, ply: .32, fuzz: .65, hand: .45 },
     crochet: { height: .95, thick: 1, ply: .7, fuzz: .55, hand: .55 }
   };
-  if (window.claude) $('home').hidden = $('photo').hidden = true; // the copy on claude.ai stands alone, without the menu
-  let S = { stitch: 'knit', scale: 1, border: 2, edge: 0, angle: 125, lift: .45, soft: .3, floor: '#e9e4dc', size: 7, force: .7, len: .5, ...LOOK.knit };
+  if (window.claude) $('photo').hidden = true; // the copy on claude.ai stands alone, without the menu
+  let S = { stitch: 'knit', scale: 1, border: 2, edge: 0, angle: 125, lift: .45, soft: .3, floor: '#2b2a2c', size: 7, force: .7, len: .5, ...LOOK.knit };
   let image = null, grid = null, raw = null, chart = null, yarn = 0, wantK = 0, name = 'knit', undo = [], redo = [], view = 'tilt';
 
   let msgT; const say = (t, hold) => { $('msg').textContent = t; $('msg').hidden = !t; clearTimeout(msgT); if (t && !hold) msgT = setTimeout(() => $('msg').hidden = true, 6000); };
@@ -17,7 +17,7 @@
   }
   $('speed').addEventListener('click', e => { if (e.target.dataset.q) setSpeed(e.target.dataset.q === 'light', true); });
   let K = null;
-  try { K = Knit.create($('view'), p => { $('bar').style.transform = `scaleX(${p >= 1 ? 0 : p})`; }, () => { if (!chosen) { setSpeed(true); say('This device was working hard, so I switched to Light. Saved images stay at full quality.'); } }); } catch (e) { console.error(e); }
+  try { K = Knit.create($('view'), p => { $('bar').style.width = (p >= 1 ? 0 : p * 100) + '%'; }, () => { if (!chosen) { setSpeed(true); say('This device was working hard, so I switched to Light. Saved images stay at full quality.'); } }); } catch (e) { console.error(e); }
   if (!K) say('This browser can’t draw the 3D view. Try a recent Chrome, Edge, Safari or Firefox with graphics acceleration on.', true);
 
   setSpeed(chosen === 'light');
@@ -28,7 +28,7 @@
     ['height', 'Stitch height', .7, 1.2, .01, pct, 1], ['scale', 'Stitches per pixel', 1, 3, 1, v => `${v} × ${v}`, 1], ['border', 'Border', 0, 8, 1, v => v ? `${v} px` : 'None', 1]];
   const LI = [['angle', 'Light direction', 0, 360, 1, v => v + '°'], ['lift', 'Light height', 0, 1, .01, pct], ['soft', 'Shadow softness', .02, .8, .01, pct]];
   const BR = [['size', 'Brush size', 1, 25, .5, v => `${v} px`], ['force', 'Strength', .05, 1, .01, pct], ['len', 'Fibre length', 0, 1, .01, pct]];
-  const slider = ([k, t, a, b, s]) => `<label class="s">${t}<output id="${k}Out"></output><input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`;
+  const slider = ([k, t, a, b, s]) => `<label>${t}<output id="${k}Out"></output><input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`;
   $('sliders').innerHTML = SL.map(slider).join(''); $('lights').innerHTML = LI.map(slider).join(''); $('brushes').innerHTML = BR.map(slider).join('');
   for (const [k] of BR) $(k).addEventListener('input', e => { S[k] = +e.target.value; sync(); });
   let buildT; const rebuild = () => { cancelAnimationFrame(buildT); buildT = requestAnimationFrame(() => { if (K && chart) K.build(chart, S); }); };
@@ -38,8 +38,8 @@
     for (const b of $('stitch').children) b.setAttribute('aria-pressed', b.dataset.k === S.stitch);
     for (const b of $('floors').children) b.setAttribute('aria-pressed', b.dataset.c === S.floor);
   }
-  $('stitch').addEventListener('click', e => { const k = e.target.dataset.k; if (!k) return; S = { ...S, ...LOOK[k], stitch: k }; sync(); rebuild(); });
-  const FL = [['#e9e4dc', 'Linen white'], ['#ffffff', 'White'], ['#b98a5e', 'Wood'], ['#8fa9bd', 'Blue'], ['#d98b8b', 'Pink'], ['#2b2a2c', 'Black']];
+  $('stitch').addEventListener('click', e => { const k = e.target.dataset.k; if (!k) return; S = { ...S, ...LOOK[k], stitch: k }; sync(); rebuild(); UI.base(...Object.keys(LOOK[k])); });
+  const FL = [['#2b2a2c', 'Black'], ['#e9e4dc', 'Linen white'], ['#ffffff', 'White'], ['#b98a5e', 'Wood'], ['#8fa9bd', 'Blue'], ['#d98b8b', 'Pink']];
   $('floors').innerHTML = FL.map(([c, t]) => `<button data-c="${c}" title="${t}" aria-label="${t} table" style="background:${c}"></button>`).join('');
   $('floors').addEventListener('click', e => { if (e.target.dataset.c) { S.floor = e.target.dataset.c; sync(); K?.set(S); } });
 
@@ -59,12 +59,12 @@
   // the brushing layer lives in `fur`; chart.fur is its saved copy, so undo covers brushing too
   let fur = null;
   function loadFur() { if (!fur || fur.cols !== chart.cols || fur.rows !== chart.rows) fur = Brush.make(chart.cols, chart.rows); Brush.unpack(fur, chart.fur); K?.setFur(fur); }
-  const buttons = () => { $('undo').disabled = $('undo2').disabled = !undo.length; $('redo').disabled = $('redo2').disabled = !redo.length; $('unbrush').disabled = !chart.fur; };
+  const buttons = () => { $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('unbrush').disabled = !chart.fur; };
   function refresh() { drawChart(); drawYarns(); loadFur(); buttons(); rebuild(); }
   const snap = () => ({ ...chart, idx: [...chart.idx], palette: [...chart.palette] });
   const mark = () => { undo.push(snap()); if (undo.length > 60) undo.shift(); redo = []; };
   const step = (a, b) => { if (!a.length) return; b.push(snap()); chart = a.pop(); refresh(); };
-  $('undo').onclick = $('undo2').onclick = () => step(undo, redo); $('redo').onclick = $('redo2').onclick = () => step(redo, undo);
+  $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo);
   $('unbrush').onclick = () => { mark(); chart.fur = null; refresh(); };
   addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? step(redo, undo) : step(undo, redo); } });
   $('yarns').addEventListener('click', e => { if (e.target.dataset.i) { yarn = +e.target.dataset.i; drawYarns(); } });
@@ -96,7 +96,7 @@
   function load(src, label) {
     return new Promise(done => {
       const im = new Image();
-      im.onload = () => { image = Grid.read(im); wantK = 0; yarn = 0; name = (label || 'knit').replace(/\.[^.]+$/, ''); find(); remake(true); done(true); };
+      im.onload = () => { image = Grid.read(im); wantK = 0; yarn = 0; name = (label || 'knit').replace(/\.[^.]+$/, ''); find(); remake(true); UI.base('k', 'cols', 'scale'); done(true); };
       im.onerror = () => { say('That file didn’t open as an image. Try a PNG, JPG, GIF or WebP.'); done(false); };
       im.src = src;
     });

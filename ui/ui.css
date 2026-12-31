@@ -1,0 +1,187 @@
+/* The look shared by every tool. Plain HTML gets styled: a button is a button, a label around a range is a slider row.
+   Rules: black ground, square corners, everything on a 2px grid. A corner with its pixel missing means you can press it.
+   Lilac = you changed or chose this. Lime = running now. Rust = went wrong, or deletes something. */
+@font-face{font-family:"Jacquard 24";src:url(fonts/Jacquard24-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Jacquard 12";src:url(fonts/Jacquard12-400.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Oxanium;font-weight:200 800;src:url(fonts/Oxanium-Variable.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Space Grotesk";font-weight:300 700;src:url(fonts/SpaceGrotesk-Variable.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"JetBrains Mono";font-weight:100 800;src:url(fonts/JetBrainsMono-Variable.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;
+  --ground:#000;--well:#0a0a0a;--raised:#161616;--hover:#242424;
+  --rule:#e0e0e0;--quiet:#2e2e2e;--edge:#757575;
+  --ink:#e0e0e0;--dim:#9c9c9c;--onink:#000;
+  --lilac:#cbabff;--lime:#a9f54b;--rust:#ff6b3d;
+  --sign:"Jacquard 24",serif;        /* only at 43px steps: 86, 129, 172, 430 */
+  --small-sign:"Jacquard 12",serif;  /* only at 21px steps: 42, 63 */
+  --control:Oxanium,system-ui,sans-serif;--text:"Space Grotesk",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+  --dither:repeating-conic-gradient(var(--hover) 0 25%,transparent 0 50%) 0 0/8px 8px;
+  --stage:min(380px,46svh)}
+*{box-sizing:border-box;min-width:0;border-radius:0}
+[hidden]{display:none!important}
+html{background:var(--ground);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:400 15px/22px var(--text)}
+button,input,select{font:500 15px/20px var(--control);color:inherit;margin:0}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--lilac);outline-offset:4px}
+
+/* ---------- pixel art: icons are 12 x 12 in one ink, sprites 16 x 16 in colour. ui.js draws both ---------- */
+[data-icon]::before{content:"";flex:none;width:24px;height:24px;background:currentColor;-webkit-mask:var(--i) center/100% 100% no-repeat;mask:var(--i) center/100% 100% no-repeat}
+.sprite{display:inline-block;flex:none;width:48px;height:48px;background:center/100% 100% no-repeat;image-rendering:pixelated}
+
+/* ---------- top bar ---------- */
+#nav{display:flex;align-items:center;gap:4px;height:56px;padding:0 20px;border-bottom:1px solid var(--rule);overflow:auto hidden;scrollbar-width:none;background:var(--ground)}
+#nav::-webkit-scrollbar{display:none}
+#nav a{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px;color:var(--ink);text-decoration:none;white-space:nowrap;font:500 15px/20px var(--control)}
+#nav a:focus-visible{outline-offset:-2px}
+#nav .sprite{width:16px;height:16px}
+#nav a[aria-current]{background:var(--ink);color:var(--onink)}
+#nav a[aria-current] .sprite{background-color:var(--ground);box-shadow:0 0 0 2px var(--ground)}
+#nav .mark{font:400 42px/42px var(--small-sign);padding:0 12px 0 0;background:none!important}
+
+/* ---------- a tool: picture and actions on the left, controls on the right ---------- */
+body.tool{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 380px;height:100vh;height:100dvh;overflow:hidden}
+.tool #nav{grid-column:1/-1}
+.tool main{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.tool h1{margin:0;padding:8px 0 16px 20px;font:400 86px/68px var(--sign);white-space:nowrap;overflow:hidden;border-bottom:1px solid var(--rule)}
+@media(min-height:900px) and (min-width:1200px){.tool h1{font-size:129px;line-height:103px;padding:12px 0 22px 20px}}
+#stage{position:relative;overflow:hidden;background:var(--well)}
+#stage:has(#empty:not([hidden])){background:var(--dither) var(--well)}
+aside{border-left:1px solid var(--rule);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) var(--ground);background:var(--ground);padding-bottom:32px}
+
+/* ---------- the row of main actions ---------- */
+#strip{display:flex;border-top:1px solid var(--rule);background:var(--ground);container-type:inline-size}
+#strip button,#strip button:hover{margin:0;box-shadow:none}
+#strip button{flex:1 1 auto;min-height:56px;padding:0 12px;border-left:1px solid var(--rule);background:var(--ground)}
+#strip button:first-child,#strip button[hidden]:first-child+button{border-left:0}
+#strip button.main{background:var(--ink);color:var(--onink)}
+#strip button:active:not(:disabled){background:var(--ink);color:var(--onink)}
+#strip button:disabled{color:var(--edge);background:linear-gradient(var(--ground),var(--ground)) center/calc(100% - 16px) calc(100% - 16px) no-repeat,var(--dither)}
+#strip button:focus-visible{outline-offset:-6px}
+@container(max-width:760px){#strip button{flex:1 1 0;flex-direction:column;gap:2px;min-height:60px;padding:6px 2px;font-size:12px;line-height:14px;white-space:normal}}
+
+/* ---------- buttons. The edge is four box shadows, which leaves the corner pixels out ---------- */
+button,.seg,select,output,input[type=number],input[type=color],.check input,#msg,#empty span,#drop span{--e:var(--edge);border:0;margin:2px;box-shadow:0 -2px var(--e),0 2px var(--e),-2px 0 var(--e),2px 0 var(--e)}
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 12px;background:var(--ground);cursor:pointer;white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{--e:var(--ink);background:var(--ink);color:var(--onink)}
+button.main{--e:var(--ink);background:var(--ink);color:var(--onink)}
+button.danger{--e:var(--rust);color:var(--rust)}
+button:disabled,button:disabled:active{--e:transparent;color:var(--dim);cursor:default;background:linear-gradient(var(--ground),var(--ground)) center/calc(100% - 8px) calc(100% - 8px) no-repeat,repeating-conic-gradient(var(--edge) 0 25%,var(--ground) 0 50%) 0 0/4px 4px}
+
+/* joined buttons with one answer */
+.seg{display:flex;gap:2px;background:var(--e)}
+.seg button{flex:1 1 auto;margin:0;box-shadow:none;padding:0 10px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--onink)}
+.seg button:disabled{background:var(--ground);color:var(--edge)}
+.seg button:focus-visible{outline-offset:-4px}
+
+/* ---------- controls: one line per setting ---------- */
+aside h2{margin:0;padding:18px 20px 10px;font:400 42px/42px var(--small-sign);border-bottom:1px solid var(--quiet)}
+aside h3{margin:0;font:500 15px/20px var(--control);flex:1 0 100%}
+aside p{margin:0;color:var(--dim)}
+.set{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--quiet)}
+.set>p{flex:1 0 calc(100% - 4px);max-width:calc(100% - 4px);margin:0 2px}
+.set>.seg,.set>button.wide,.set>.list{flex:1 0 calc(100% - 4px);max-width:calc(100% - 4px)}
+.set.even>button:not(.wide){flex:1 1 0}
+aside label{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 12px;align-items:center;min-height:52px;padding:6px 20px;border-bottom:1px solid var(--quiet);font:500 15px/18px var(--control);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+
+/* slider: name, value you can type over, track */
+aside label:has(input[type=range]){grid-template-columns:112px minmax(68px,max-content) minmax(0,1fr)}
+output{display:block;min-height:30px;padding:6px 6px;background:var(--raised);font:500 13px/18px var(--mono);text-align:center;white-space:nowrap;cursor:text;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+output:focus{outline:2px solid var(--lilac);outline-offset:4px}
+.changed output{color:var(--lilac);--e:var(--lilac)}
+input[type=range]{--p:0%;--on:var(--ink);appearance:none;-webkit-appearance:none;width:100%;height:32px;cursor:grab;touch-action:pan-y;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--ground) 6px 8px),linear-gradient(90deg,var(--on) var(--p),var(--edge) var(--p)) center/100% 8px no-repeat}
+.changed input[type=range]{--on:var(--lilac)}
+input[type=range]:active{cursor:grabbing}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:24px;background:var(--on);border:0;border-inline:2px solid var(--ground)}
+input[type=range]::-moz-range-thumb{width:14px;height:24px;background:var(--on);border:0;border-inline:2px solid var(--ground);border-radius:0}
+
+/* menus, numbers, colours, switches */
+select{appearance:none;-webkit-appearance:none;width:calc(100% - 4px);min-height:36px;padding:0 32px 0 10px;cursor:pointer;text-overflow:ellipsis;background:var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4' shape-rendering='crispEdges' fill='%23e0e0e0'%3E%3Cpath d='M0 0h2v1h1v1h1V1h1V0h2v1H6v1H5v1H4v1H3V3H2V2H1V1H0z'/%3E%3C/svg%3E") no-repeat right 10px center/14px 8px}
+option{background:var(--raised);color:var(--ink)}
+aside label.size{grid-template-columns:minmax(0,1fr) 88px}
+input[type=number]{width:84px;min-height:34px;padding:0 8px;text-align:center;background:var(--raised);font:500 13px/18px var(--mono);appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+aside label.color{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
+input[type=color]{width:64px;height:32px;padding:0;background:none;cursor:pointer;appearance:none;-webkit-appearance:none}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:0;border-radius:0}
+input[type=color]::-moz-color-swatch{border:0;border-radius:0}
+aside label.check{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
+.check input{appearance:none;-webkit-appearance:none;order:1;flex:none;width:44px;height:20px;cursor:pointer;background:linear-gradient(var(--dim),var(--dim)) 4px 50%/12px 12px no-repeat}
+.check input:checked{--e:var(--ink);background:linear-gradient(var(--onink),var(--onink)) 28px 50%/12px 12px no-repeat var(--ink)}
+.swatches{display:flex;flex-wrap:wrap;gap:14px;padding:16px 22px;border-bottom:1px solid var(--quiet)}
+.swatches button{width:32px;height:32px;min-height:0;margin:0;padding:0;--e:var(--edge)}
+.swatches button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:4px}
+.swatches button:focus-visible{outline:2px dashed var(--lilac);outline-offset:4px}
+
+/* ---------- lists of layers, colours, threads ---------- */
+.list{list-style:none;margin:0;padding:0}
+.list>li{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:56px;padding:8px 20px;border-bottom:1px solid var(--quiet)}
+.list div{display:flex;gap:6px}
+.list button{min-width:36px;padding:0 8px}
+.list i,.list input[type=color]{width:32px;height:32px;--e:var(--edge);margin:2px;box-shadow:0 -2px var(--e),0 2px var(--e),-2px 0 var(--e),2px 0 var(--e)}
+.list span{font:500 15px/20px var(--control);overflow-wrap:anywhere}
+.list small{display:block;font:400 12px/16px var(--mono);color:var(--dim)}
+.list input[type=text]{width:100%;min-height:36px;padding:0 6px;border:0;border-bottom:2px solid var(--quiet);background:none}
+.list select{margin-top:6px}
+.list label.check{display:flex;gap:8px;min-height:36px;padding:0;border:0;font-size:13px}
+
+/* ---------- on the picture ---------- */
+#msg{position:absolute;z-index:3;top:18px;left:18px;right:18px;width:fit-content;max-width:min(460px,calc(100% - 36px));margin:0 auto;padding:8px 12px;--e:var(--ink);background:var(--ground);font:500 13px/18px var(--mono)}
+#empty{position:absolute;inset:0;width:100%;margin:0;box-shadow:none;background:none;color:var(--ink);white-space:normal}
+#empty:focus-visible{outline-offset:-8px}
+#empty span,#drop span{--e:var(--ink);display:grid;justify-items:center;gap:8px;max-width:calc(100% - 32px);padding:24px 40px;background:var(--ground);font:400 42px/38px var(--small-sign);text-align:center}
+#empty small{font:400 15px/22px var(--text);color:var(--dim)}
+#empty b{--e:var(--ink);display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 14px;background:var(--ink);color:var(--onink);font:500 15px/20px var(--control)}
+#drop{position:absolute;z-index:4;inset:0;display:grid;place-items:center;pointer-events:none;background:repeating-conic-gradient(var(--lilac) 0 25%,#000a 0 50%) 0 0/8px 8px}
+.float{position:absolute;z-index:2;display:flex;flex-wrap:wrap;gap:12px}
+.float .seg{margin:0}.float.seg{flex-wrap:nowrap;gap:2px;margin:0}
+@media not (pointer:coarse){.touch{display:none!important}}
+
+@media(hover:hover){
+#nav a:not([aria-current]):hover{background:var(--hover)}
+button:not(:disabled):not(:active):hover{--e:var(--ink);background:var(--hover)}
+button.main:not(:disabled):hover,#strip button.main:not(:disabled):hover{--e:var(--lilac);background:var(--lilac);color:var(--onink)}
+button.danger:not(:disabled):not(:active):hover{--e:var(--rust);background:var(--rust);color:var(--onink)}
+.seg button[aria-pressed=true]:not(:active):hover{background:var(--ink);color:var(--onink)}
+#strip button:not(:disabled):not(.main):hover{background:var(--ink);color:var(--onink)}
+#empty:not(:active):hover{background:none}#empty:hover b{background:var(--lilac)}
+output:hover,select:hover,.list input[type=text]:hover{background-color:var(--hover)}
+}
+#empty:active{background:none;color:var(--ink)}
+
+/* ---------- fingers: 44px targets, and 16px fields so iPhones don't zoom in ---------- */
+@media(pointer:coarse){
+.mouse{display:none!important}
+#nav a{min-height:44px}
+button,select,input[type=number],.list input[type=text]{min-height:44px}
+input[type=range]{height:44px}
+output,select,input[type=number],.list input[type=text]{font-size:16px}
+output{min-height:40px;padding-block:11px}
+aside label{min-height:60px}
+.swatches button{width:40px;height:40px}.list button{min-width:44px}
+.list i,.list input[type=color],input[type=color]{height:40px}.list i,.list input[type=color]{width:40px}
+.list>li{grid-template-columns:44px minmax(0,1fr) auto}
+.list label.check{min-height:44px}
+}
+
+/* ---------- phones: the picture stays on top, the actions stay under your thumb, the controls scroll between them ---------- */
+@media(max-width:640px),(max-width:940px) and (min-height:501px){
+html:has(body.tool){scroll-padding:var(--stage) 0 80px} /* keeps whatever gets focus out from under the pinned parts */
+body.tool{display:flex;flex-direction:column;height:auto;min-height:100svh;overflow:visible}
+.tool main{display:contents}
+.tool h1{font:400 63px/48px var(--small-sign);padding:12px 20px 14px;white-space:normal;border:0}
+#stage{position:sticky;top:0;z-index:5;flex:none;height:var(--stage);border-block:1px solid var(--rule)}
+aside{flex:1;border-left:0;overflow:visible;padding-bottom:20px}
+#strip{position:sticky;bottom:0;z-index:5;order:3;padding-bottom:env(safe-area-inset-bottom)}
+#empty span{padding:20px}
+}
+/* phones on their side: keep the two columns, drop the sign */
+@media(min-width:641px) and (max-height:500px){
+body.tool{grid-template-columns:minmax(0,1fr) 340px}
+.tool h1{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+.tool main{grid-template-rows:minmax(0,1fr) auto}
+#nav{height:46px}
+#empty span{padding:12px 24px}#empty small{display:none}
+}
+@media(max-width:380px){.tool h1{font-size:42px;line-height:36px}#nav{padding:0 12px}}

@@ -27,8 +27,8 @@
     try {
       const pic = await decode(file); if (mine !== opened) return; say('Tracing the picture…', true); await breathe(); if (mine !== opened) return;
       im = Trace.read(pic); name = (file.name || 'pattern').replace(/\.[^.]+$/, ''); doc = null; past = []; future = []; picked = []; point = cloth = clip = null; stroke = null; sliding = false;
-      $('empty').hidden = $('intro').hidden = true; view.hidden = $('bar').hidden = $('out').hidden = false; $$('.ready').forEach(e => e.hidden = false);
-      find(true); go(1); fit(); say('');
+      $('empty').hidden = $('intro').hidden = true; view.hidden = $('bar').hidden = $('strip').hidden = false; $$('.ready').forEach(e => e.hidden = false);
+      find(true); UI.base('colours'); go(1); fit(); say('');
     } catch (e) {
       if (mine !== opened) return; console.warn(e);
       say(e.message === 'offline' ? 'Opening HEIC photos needs an internet connection the first time. Connect and try again.' : 'That file didn’t open as an image. Try a PNG, JPG or HEIC.');
@@ -43,7 +43,7 @@
   const typing = t => /^(text|number)$/.test(t?.type) || !!t?.isContentEditable;
 
   // ---------- steps and history ----------
-  function go(n) { step = n; stroke = null; $('show').children[1].textContent = n === 4 ? 'Sewn' : 'Colour'; $('show').children[2].hidden = n === 4; if (n === 4 && show === 'lines') { show = 'colour'; press('show', 'v', show); } $$('[data-step]').forEach(e => e.hidden = +e.dataset.step !== n); for (const b of $('steps').children) { b.setAttribute('aria-pressed', +b.dataset.s === n); b.disabled = !doc; } $('panel').scrollTop = 0; refresh(); }
+  function go(n) { step = n; stroke = null; $('show').children[1].textContent = n === 4 ? 'Sewn' : 'Colour'; $('show').children[2].hidden = n === 4; if (n === 4 && show === 'lines') { show = 'colour'; press('show', 'v', show); } $$('[data-step]').forEach(e => e.hidden = +e.dataset.step !== n); for (const b of $('steps').children) { b.setAttribute('aria-pressed', +b.dataset.s === n); b.disabled = !doc; } $('panel').scrollTop = 0; refresh(); UI.top(); }
   $('steps').onclick = e => { const b = e.target.closest('button'); if (b) go(+b.dataset.s); }; $('toEdit').onclick = () => go(2); $('toCloth').onclick = () => go(3); $('toSewn').onclick = () => go(4);
   // how: null = nothing to go back to, 'slide' = part of the same slider move, anything else = its own undo step
   let sliding = false;
@@ -94,8 +94,8 @@
   function apart(up) { const all = layers().map(l => l.v), own = chosen().map(s => s.layer), v = up ? Math.max(...own) : Math.min(...own), i = all.indexOf(v), next = all[up ? i + 1 : i - 1]; relayer(next !== undefined ? (v + next) / 2 : up ? v + 1 : (v - .5) / 2); }
   $('over').onclick = () => apart(true); $('below').onclick = () => apart(false); $('byColour').onclick = () => vector({ ...doc.look, moves: [] });
   function layerPanel() {
-    const box = $('layers'), slot = $(step === 1 ? 'slot1' : 'slot2'); if (box.parentNode !== slot) slot.append(box); const n = picked.length, all = layers(); $('apart').hidden = !n; $('over').disabled = $('below').disabled = all.some(l => l.mine.length === n && l.mine.every(s => picked.includes(s.id))); $('byColour').hidden = doc.edited || !doc.look.moves.length;
-    $('layerHint').textContent = !n ? 'Each colour starts as its own layer. To move one shape, click it in the picture, then pick a layer. Shift-click chooses several.' : `${n === 1 ? '1 shape' : `${n} shapes`} chosen. ${doc.edited ? 'It moves as it is, because you have edited the drawing.'.replace(/^It moves as it is/, n === 1 ? '$&' : 'They move as they are') : `${n === 1 ? 'It is' : 'They are'} redrawn to fit the new layer.`}`;
+    const box = $('layers'), slot = $(step === 1 ? 'slot1' : 'slot2'); if (box.parentNode !== slot) slot.append(box); const n = picked.length, all = layers(); $('apart').hidden = !n; $('over').disabled = $('below').disabled = all.some(l => l.mine.length === n && l.mine.every(s => picked.includes(s.id))); $('byColourRow').hidden = doc.edited || !doc.look.moves.length;
+    $('layerHint').textContent = !n ? `Each colour starts as its own layer. To move one shape, ${UI.touch ? 'tap' : 'click'} it in the picture, then pick a layer. ${UI.touch ? 'Turn on Choose several to pick more than one.' : 'Shift-click chooses several.'}` : `${n === 1 ? '1 shape' : `${n} shapes`} chosen. ${doc.edited ? 'It moves as it is, because you have edited the drawing.'.replace(/^It moves as it is/, n === 1 ? '$&' : 'They move as they are') : `${n === 1 ? 'It is' : 'They are'} redrawn to fit the new layer.`}`;
     fill('layerList', all.reverse().map(l => {
       const i = el('i'), here = n && l.mine.filter(s => picked.includes(s.id)).length, each = 100 / l.fabs.length; i.style.background = `linear-gradient(135deg,${l.fabs.map((f, k) => `${f.hex} ${k * each}% ${(k + 1) * each}%`).join(',')})`;
       return el('li', {}, i, el('span', {}, `${l.letter}  ${l.fabs.map(f => f.name).join(', ')}`, el('small', { textContent: many(l.mine.length, 'shape') + (here && here < n ? `, ${here} chosen` : '') })), n ? el('button', { textContent: here === n ? 'Here' : 'Move here', disabled: here === n, data: `l${l.v}`, label: `Move to layer ${l.letter}`, onclick: () => relayer(l.v) }) : el('button', { textContent: 'Choose', data: `l${l.v}`, label: `Choose layer ${l.letter}`, onclick: () => { if (tool === 'points') tool = 'move'; picked = l.mine.map(s => s.id); panel(); draw(); } }));
@@ -140,7 +140,7 @@
   // ---------- 3: applique ----------
   const height = () => Math.min(3000, Math.max(50, (+$('height').value || 60) * 10));
   let madeFor = null; function pattern() {
-    const key = `${height()} ${$('tuck').value}`; if (madeFor && ['shapes', 'fabs', 'bg'].every(k => madeFor[k] === doc[k]) && made === key) return; D = Pieces.build(doc, height() / doc.h, +$('tuck').value); madeFor = doc; made = key; cloth = null; const all = D.layers.length ? D.layers.at(-1).k + 1 : 0; $('upto').max = all; $('upto').value = all; $('uptoRow').hidden = all < 2;
+    const key = `${height()} ${$('tuck').value}`; if (madeFor && ['shapes', 'fabs', 'bg'].every(k => madeFor[k] === doc[k]) && made === key) return; D = Pieces.build(doc, height() / doc.h, +$('tuck').value); madeFor = doc; made = key; cloth = null; const all = D.layers.length ? D.layers.at(-1).k + 1 : 0; $('upto').max = all; $('upto').value = all; $('uptoRow').hidden = all < 2; UI.base('upto');
   }
   $('height').addEventListener('change', () => { $('height').value = height() / 10; if (doc) refresh(); }); $('tuck').addEventListener('input', () => { labels(); soon(refresh); });
   const roll = () => Math.min(400, Math.max(30, Math.round(+$('roll').value) || 110)); $('roll').addEventListener('change', () => { $('roll').value = roll(); if (doc) panel(); }); $('method').addEventListener('change', () => { if (doc) { panel(); draw(); } });
@@ -193,8 +193,8 @@
       fill('stack', [...live].reverse().map(l => { const i = live.indexOf(l), n = doc.shapes.filter(s => s.fab === l.id).length, b = (d, w, t) => el('button', { textContent: t, disabled: !live[i + d], data: `${d}-${l.id}`, label: `Move ${l.name} ${w}`, onclick: () => { const q = list.slice(), x = q.indexOf(l), y = q.indexOf(live[i + d]); [q[x], q[y]] = [q[y], q[x]]; restack(q); } }); return el('li', {}, swatch(l.hex), el('span', {}, l.name, el('small', { textContent: many(n, 'shape') })), el('div', {}, b(1, 'up', '↑'), b(-1, 'down', '↓'))); }));
       options($('bg'), [...list].reverse().map(l => [l.id, l.name]), bg);
     } else if (step === 2) {
-      press('tool', 't', tool); press('mode', 'm', mode); $('brushRow').hidden = tool !== 'brush' && tool !== 'smooth'; $('mode').hidden = tool !== 'brush'; $('steadyRow').hidden = tool !== 'pencil'; $('linkRow').hidden = tool !== 'pencil' && tool !== 'smooth'; const list = chosen(), n = list.length; if (!fabOf(brushFab) || brushFab === doc.bg) brushFab = (doc.fabs.find(f => f.id !== doc.bg && !f.off) || doc.fabs[0]).id;
-      $('hint').textContent = tool === 'move' ? (n ? 'Drag to move. Drag a corner to resize, or the round handle to turn.' : 'Click a shape to choose it, or Shift-click to choose several. Drag empty space to look around.') : tool === 'brush' ? (n ? (mode === 'add' ? 'Paint to grow the chosen shape.' : 'Paint to cut away from the chosen shape. Cutting right across splits it.') : mode === 'add' ? 'Paint a new shape, or click a shape first to grow it.' : 'Click a shape first, then erase parts of it.') : tool === 'pencil' ? (n ? 'Draw from one place on the outline to another to replace that part of the edge.' : 'Click a shape to redraw its edge, or draw all the way round to make a new one.') : tool === 'smooth' ? (n ? 'Drag along the edge to even it out. Repeat for more.' : 'Click a shape first, then drag along its edge.') : n ? 'Drag points and handles. Double-click the outline to add a point, and press Delete to remove one.' : 'Click a shape to see its points.';
+      press('tool', 't', tool); press('mode', 'm', mode); $('brushRow').hidden = tool !== 'brush' && tool !== 'smooth'; $('modeRow').hidden = tool !== 'brush'; $('steadyRow').hidden = tool !== 'pencil'; $('linkRow').hidden = tool !== 'pencil' && tool !== 'smooth'; const list = chosen(), n = list.length; if (!fabOf(brushFab) || brushFab === doc.bg) brushFab = (doc.fabs.find(f => f.id !== doc.bg && !f.off) || doc.fabs[0]).id;
+      $('hint').textContent = UI.words(tool === 'move' ? (n ? 'Drag to move. Drag a corner to resize, or the round handle to turn.' : `Click a shape to choose it, ${UI.touch ? 'or turn on Choose several under Layers' : 'or Shift-click to choose several'}. Drag empty space to look around.`) : tool === 'brush' ? (n ? (mode === 'add' ? 'Paint to grow the chosen shape.' : 'Paint to cut away from the chosen shape. Cutting right across splits it.') : mode === 'add' ? 'Paint a new shape, or click a shape first to grow it.' : 'Click a shape first, then erase parts of it.') : tool === 'pencil' ? (n ? 'Draw from one place on the outline to another to replace that part of the edge.' : 'Click a shape to redraw its edge, or draw all the way round to make a new one.') : tool === 'smooth' ? (n ? 'Drag along the edge to even it out. Repeat for more.' : 'Click a shape first, then drag along its edge.') : n ? 'Drag points and handles. Double-click the outline to add a point, and press Delete to remove one.' : 'Click a shape to see its points.');
       $('count').textContent = n ? (n === 1 ? `${fabOf(list[0].fab).name} shape` : many(n, 'shape')) : ''; $('acts').hidden = !n; $('fabRow').hidden = !n && !((tool === 'brush' && mode === 'add') || tool === 'pencil'); $('joinUp').hidden = n < 2; $('away').textContent = point && tool === 'points' ? 'Delete point' : 'Delete'; $('melt').textContent = n > 1 ? 'Blend into their surroundings' : 'Blend into its surroundings';
       const cmd = /Mac|iP/.test(navigator.platform) ? '⌘' : 'Ctrl+'; $('keys').textContent = `${cmd}C copies, ${cmd}V pastes, Delete removes.`;
       const same = n && list.every(s => s.fab === list[0].fab); options($('fab'), [...(n && !same ? [['', 'Several']] : []), ...doc.fabs.map(f => [f.id, f.name + (f.id === doc.bg ? ' (background)' : '')])], n ? (same ? list[0].fab : '') : brushFab);
@@ -209,7 +209,7 @@
 
   // ---------- draw ----------
   // cam.z is screen pixels per picture pixel
-  const ORANGE = '#e07b2a', INK = '#2a1a0e';
+  const LILAC = '#cbabff', INK = '#000';
   function size() { const r = view.getBoundingClientRect(), k = devicePixelRatio || 1; if (view.width !== Math.round(r.width * k) || view.height !== Math.round(r.height * k)) { view.width = Math.round(r.width * k); view.height = Math.round(r.height * k); } return { w: r.width, h: r.height, k }; }
   const best = s => Math.min((s.w - 48) / doc.w, (s.h - 116) / doc.h);
   function fit() { const s = size(); cam.z = Math.max(.01, best(s)); cam.x = (s.w - doc.w * cam.z) / 2; cam.y = (s.h - 68 - doc.h * cam.z) / 2; cam.mine = false; draw(); }
@@ -218,7 +218,7 @@
   const onto = (s, m) => { g.setTransform(s.k * cam.z, 0, 0, s.k * cam.z, s.k * cam.x, s.k * cam.y); if (m) g.transform(...m); };
   function render() {
     if (!doc || view.hidden) return; const s = size(), px = 1 / cam.z, lines = show === 'lines', soft = hex => lines ? Pattern.tint(hex, .6) : hex, turn = stroke?.m;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); onto(s); g.save(); g.shadowColor = '#2a1a0e40'; g.shadowBlur = 20 * s.k; g.shadowOffsetY = 6 * s.k; g.fillStyle = lines ? '#fff' : fabOf(doc.bg).hex; g.fillRect(0, 0, doc.w, doc.h); g.restore();
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, view.width, view.height); onto(s); g.fillStyle = lines ? '#fff' : fabOf(doc.bg).hex; g.fillRect(0, 0, doc.w, doc.h);
     g.save(); g.beginPath(); g.rect(0, 0, doc.w, doc.h); g.clip(); g.lineJoin = g.lineCap = 'round';
     if (show === 'photo') g.drawImage(im.canvas, 0, 0, doc.w, doc.h);
     else if (step === 4) { simulate(s); const q = sewnPic; if (q?.D === D) g.drawImage(q.pic, q.x / D.mm, q.y / D.mm, q.w / D.mm, q.h / D.mm); else { g.scale(1 / D.mm, 1 / D.mm); for (const p of looks().pieces) { g.fillStyle = p.layer.hex; g.fill(Shapes.path(p.rings), 'evenodd'); } } }
@@ -226,15 +226,15 @@
     else {
       for (const q of doc.shapes) if (fabOf(q.fab).off) { g.globalAlpha = lines ? .4 : 1; g.fillStyle = soft(fabOf(q.fab).hex); g.fill(Shapes.path(q.rings), 'evenodd'); g.globalAlpha = 1; }
       const k = 1 / D.mm, u = px / k; g.scale(k, k); for (const p of [...D.pieces].sort((a, b) => a.n - b.n)) { const q = Shapes.path(p.rings); g.fillStyle = soft(p.layer.hex); g.fill(q, 'evenodd'); if (lines) { g.lineWidth = 1.2 * u; g.strokeStyle = INK; g.stroke(q); } else if (sewn()) thread(p, u); }
-      if (lines) { g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const p of D.pieces) { const t = Math.min(15 * u, p.r * .8); if (t / u < 7) continue; g.font = `700 ${t}px Gabarito, "Trebuchet MS", sans-serif`; g.fillText(p.id, p.x, p.y); } }
-      if (cloth) { const q = Shapes.path(cloth.rings); g.lineWidth = 6 * u; g.strokeStyle = '#fff'; g.stroke(q); g.lineWidth = 3 * u; g.strokeStyle = ORANGE; g.stroke(q); }
+      if (lines) { g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle'; for (const p of D.pieces) { const t = Math.min(15 * u, p.r * .8); if (t / u < 7) continue; g.font = `700 ${t}px Oxanium, sans-serif`; g.fillText(p.id, p.x, p.y); } }
+      if (cloth) { const q = Shapes.path(cloth.rings); g.lineWidth = 6 * u; g.strokeStyle = INK; g.stroke(q); g.lineWidth = 3 * u; g.strokeStyle = LILAC; g.stroke(q); }
     }
-    if (stroke?.pts && tool === 'pencil') { onto(s); for (const [w, c] of [[4, '#fff'], [2, ORANGE]]) { g.lineWidth = w * px; g.strokeStyle = c; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } }
-    else if (stroke?.pts && tool === 'smooth') { onto(s); g.globalAlpha = .3; g.lineWidth = 2 * $('brush').value; g.strokeStyle = ORANGE; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.globalAlpha = 1; }
+    if (stroke?.pts && tool === 'pencil') { onto(s); for (const [w, c] of [[4, INK], [2, LILAC]]) { g.lineWidth = w * px; g.strokeStyle = c; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); } }
+    else if (stroke?.pts && tool === 'smooth') { onto(s); g.globalAlpha = .3; g.lineWidth = 2 * $('brush').value; g.strokeStyle = LILAC; g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); g.globalAlpha = 1; }
     else if (stroke?.pts) { onto(s); const l = chosen(), e = mode === 'erase'; g.globalAlpha = e ? .75 : 1; g.lineWidth = 2 * $('brush').value; g.strokeStyle = e ? '#fff' : soft(fabOf(l.length ? l.at(-1).fab : brushFab).hex); g.beginPath(); stroke.pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.lineTo(...stroke.pts.at(-1)); g.stroke(); g.globalAlpha = 1; }
     g.restore(); if (step > 2) return; g.lineJoin = g.lineCap = 'round';
-    for (const q of chosen()) { onto(s, turn); const p = Shapes.path(q.rings), k = turn ? px / Math.hypot(turn[0], turn[1]) : px; g.lineWidth = 5 * k; g.strokeStyle = '#fff'; g.stroke(p); g.lineWidth = 2.5 * k; g.strokeStyle = ORANGE; g.stroke(p); }
-    if (step === 1) return; onto(s); const dot = ([x, y], r, on, square) => { g.beginPath(); square ? g.rect(x - r * px, y - r * px, 2 * r * px, 2 * r * px) : g.arc(x, y, r * px, 0, 7); g.fillStyle = on ? ORANGE : '#fff'; g.fill(); g.lineWidth = 1.8 * px; g.strokeStyle = on ? '#fff' : INK; g.stroke(); };
+    for (const q of chosen()) { onto(s, turn); const p = Shapes.path(q.rings), k = turn ? px / Math.hypot(turn[0], turn[1]) : px; g.lineWidth = 5 * k; g.strokeStyle = INK; g.stroke(p); g.lineWidth = 2.5 * k; g.strokeStyle = LILAC; g.stroke(p); }
+    if (step === 1) return; onto(s); const dot = ([x, y], r, on, square) => { g.beginPath(); square ? g.rect(x - r * px, y - r * px, 2 * r * px, 2 * r * px) : g.arc(x, y, r * px, 0, 7); g.fillStyle = on ? LILAC : '#fff'; g.fill(); g.lineWidth = 1.8 * px; g.strokeStyle = on ? '#fff' : INK; g.stroke(); };
     if (tool === 'move' && picked.length && !stroke?.m) { const h = handles(); g.lineWidth = 1.2 * px; g.strokeStyle = INK; g.setLineDash([5 * px, 4 * px]); g.strokeRect(h.b[0], h.b[1], h.b[2] - h.b[0], h.b[3] - h.b[1]); g.setLineDash([]); h.corners.forEach(c => dot(c, 6, false, true)); dot(h.turn, 7); }
     if (tool === 'points' && picked.length === 1) { const q = chosen()[0]; if (point) { const h = hands2(q); g.lineWidth = 1.5 * px; g.strokeStyle = INK; for (const p of h.arms) if (p) { g.beginPath(); g.moveTo(...h.at); g.lineTo(...p); g.stroke(); dot(p, 5); } } q.rings.forEach((r, i) => r.curve.to.forEach((c, k) => dot(c.slice(-2), 4.5, point && point.ring === i && point.k === k, true))); }
     if ((tool === 'brush' || tool === 'smooth') && over) { g.beginPath(); g.arc(over[0], over[1], +$('brush').value, 0, 7); g.lineWidth = 3 * px; g.strokeStyle = '#fff'; g.stroke(); g.lineWidth = 1.5 * px; g.strokeStyle = INK; g.stroke(); }
@@ -253,6 +253,7 @@
   const fingers = new Map(); let over = null, stroke = null, space = false;
   const spot = e => { const r = view.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }, world = ([x, y]) => [(x - cam.x) / cam.z, (y - cam.y) / cam.z], near = (p, q, r = 12) => Math.hypot(p[0] - q[0], p[1] - q[1]) * cam.z < r;
   const under = p => { for (let i = doc.shapes.length - 1; i >= 0; i--) if (Shapes.has(doc.shapes[i], p)) return doc.shapes[i]; return null; };
+  const more = e => e.shiftKey || $('several').checked; // the switch stands in for Shift on touch screens
   const pick = (s, more) => { if (!s) picked = more ? picked : []; else if (more) picked = picked.includes(s.id) ? picked.filter(id => id !== s.id) : [...picked, s.id]; else picked = [s.id]; };
   // Works out what a press at p starts.
   function begin(p, e) {
@@ -263,7 +264,7 @@
       return { ...look, hit: under(p) };
     }
     if (picked.length) { const h = handles(), c = h.corners.findIndex(c => near(c, p)); if (near(h.turn, p, 14)) return { from: at, spin: h.mid, was: p }; if (c >= 0) return { from: at, scale: h.corners[(c + 2) % 4], was: p }; }
-    const s = under(p); if (!s) return look; if (e.shiftKey) return { from: at, toggle: s }; const held = picked.includes(s.id); return { from: at, move: true, was: p, hit: s, held };
+    const s = under(p); if (!s) return look; if (more(e)) return { from: at, toggle: s }; const held = picked.includes(s.id); return { from: at, move: true, was: p, hit: s, held };
   }
   view.addEventListener('pointerdown', e => {
     if (!doc || e.button > 1) return; view.setPointerCapture(e.pointerId); fingers.set(e.pointerId, spot(e)); if (fingers.size > 1) { stroke = { pinch: true }; return draw(); }
@@ -287,8 +288,8 @@
     else if (ok && s.m) { const [a, b, c, d, x, y] = s.m; return change(q => Shapes.map(q, ([u, v]) => [a * u + c * v + x, b * u + d * v + y])); }
     else if (ok && s.pts && tool !== 'brush' && s.moved) { panel(); draw(); return tool === 'pencil' ? pencil(s.pts) : smooth(s.pts); }
     else if (ok && s.pts && tool === 'brush' && (s.moved || !s.new || !s.hit)) { if (!s.moved && s.hit && !picked.includes(s.hit.id)) pick(s.hit); else return brush(s.pts); }
-    else if (ok && !s.moved && step === 2) { if (s.toggle) pick(s.toggle, true); else if (s.move && s.held) pick(s.hit); else if (s.pts) pick(s.hit); else if (s.pan && e.button === 0) { if (tool === 'points') point = null; pick(tool === 'points' ? s.hit : null, e.shiftKey); } }
-    else if (ok && !s.moved && step === 1 && e.button === 0) { pick(s.hit, e.shiftKey); if (s.hit) { panel(); draw(); return $('layers').scrollIntoView({ block: 'nearest' }); } }
+    else if (ok && !s.moved && step === 2) { if (s.toggle) pick(s.toggle, true); else if (s.move && s.held) pick(s.hit); else if (s.pts) pick(s.hit); else if (s.pan && e.button === 0) { if (tool === 'points') point = null; pick(tool === 'points' ? s.hit : null, more(e)); } }
+    else if (ok && !s.moved && step === 1 && e.button === 0) { pick(s.hit, more(e)); if (s.hit) { panel(); draw(); return $('layers').scrollIntoView({ block: 'nearest' }); } }
     else if (ok && !s.moved && step === 3) { cloth = D.at(world(spot(e))[0] * D.mm, world(spot(e))[1] * D.mm); say(cloth ? `${cloth.id}, ${cloth.layer.name}, ${cloth.w / 10 < 10 ? `${Math.round(cloth.w)} × ${Math.round(cloth.h)} mm` : `${(cloth.w / 10).toFixed(1)} × ${(cloth.h / 10).toFixed(1)} cm`}` : ''); }
     panel(); draw();
   };

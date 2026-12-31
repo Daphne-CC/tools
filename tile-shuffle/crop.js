@@ -48,12 +48,12 @@ window.Crop = (() => {
   };
   $('ratio').onchange = () => { setRatio($('ratio').value); shape(); };
   $('cropAll').onclick = () => { setRatio('free'); rect = all(); show(); };
-  function close(result) { if (!im) return; const f = done; im = done = grab = null; $('crop').hidden = sheet.hidden = true; $('panel').hidden = $('out').hidden = false; f(result); }
+  function close(result) { if (!im) return; const f = done; im = done = grab = null; $('crop').hidden = sheet.hidden = true; $('panel').hidden = $('strip').hidden = false; f(result); }
   $('cropUse').onclick = () => close(tidy(rect)); $('cropCancel').onclick = () => close(null);
   addEventListener('keydown', e => { if (!im) return; if (e.key === 'Escape') close(null); else if (e.key === 'Enter' && !/^(BUTTON|SELECT|A)$/.test(e.target.tagName)) { e.preventDefault(); close(tidy(rect)); } });
   new ResizeObserver(fit).observe(stage);
   return {
-    open(image, from, then) { im = image; done = then; rect = { ...(from || all()) }; setRatio('free'); $('panel').hidden = $('out').hidden = true; $('crop').hidden = sheet.hidden = false; fit(); show(); box.focus({ preventScroll: true }); },
+    open(image, from, then) { im = image; done = then; rect = { ...(from || all()) }; setRatio('free'); $('panel').hidden = $('strip').hidden = true; $('crop').hidden = sheet.hidden = false; fit(); show(); box.focus({ preventScroll: true }); },
     close: () => close(null), get on() { return !!im; }, resize: (...a) => resize(...a)
   };
 })();

@@ -18,6 +18,18 @@ Photos stay on your device.
 
 ## Add a tool
 
-1. Make a folder for it with its own `index.html` and a cover picture.
-2. Add an entry to `tools.js`. The menu picks it up from there.
+1. Make a folder for it with its own `index.html` and a cover picture. Copying `image-to-pixel-art/index.html` is the quickest start.
+2. Add an entry to `tools.js`, with a 16 × 16 sprite drawn in letters. The menu and the top bar pick it up from there.
 3. Add a row to the table above.
+
+## The look
+
+Every page shares `ui/ui.css` and `ui/ui.js`. Write plain HTML and it gets styled:
+
+- A page is `<nav id="nav">`, then `<main>` with an `<h1>`, `<div id="stage">` for the picture and `<div id="strip">` for the main actions, then `<aside id="panel">` for the settings. On phones the picture stays on top and the actions stay at the bottom.
+- `<label>Name<output id="xOut"></output><input type="range" id="x"></label>` is a slider row. The tool writes the output. The row turns lilac once you change it, double-clicking its name resets it, and you can type over the value.
+- `<label>Name<select></select></label>` is a menu row, and `<label class="check">Name<input type="checkbox" role="switch"></label>` is a switch.
+- `class="seg"` joins buttons that have one answer, `class="set"` gives text and buttons their space, `class="main"` marks the main button and `class="danger"` one that deletes.
+- `data-icon="save"` puts an icon in a button. The icons are drawn in letters at the top of `ui/ui.js`.
+
+The fonts are Jacquard 24, Jacquard 12, Oxanium, Space Grotesk and JetBrains Mono, all under the [SIL Open Font License](https://openfontlicense.org). They are kept in `ui/fonts`, with Latin letters only.

@@ -26,7 +26,7 @@
       const im = await decode(file); if (mine !== opened) return;
       Crop.close(); stop(); original = photo = im; crop = null; name = (file.name || 'picture').replace(/\.[^.]+$/, ''); say(''); $('empty').hidden = true; view.hidden = false;
       if ($('square').checked) { const wide = im.width >= im.height, few = Math.min($('rows').value, $('cols').value); $(wide ? 'rows' : 'cols').value = few; match(wide ? 'rows' : 'cols'); }
-      cut();
+      cut(); UI.base('rows', 'cols');
     } catch (e) {
       if (mine !== opened) return; console.warn(e);
       say(e.message === 'offline' ? 'Opening HEIC photos needs an internet connection the first time. Connect and try again.' : 'That file didn’t open as an image. Try a PNG, JPG or HEIC.');
@@ -99,7 +99,7 @@
   const box = i => cell(i, view.width, view.height);
   function frame([x, y, w, h]) {
     const l = Math.max(2, Math.min(w, h, 60 * devicePixelRatio) * .08);
-    for (const [c, d] of [['#fff', l * 1.6], ['#e07b2a', l]]) { g.strokeStyle = c; g.lineWidth = d; g.strokeRect(x + l / 2, y + l / 2, w - l, h - l); }
+    for (const [c, d] of [['#000', l * 1.6], ['#cbabff', l]]) { g.strokeStyle = c; g.lineWidth = d; g.strokeRect(x + l / 2, y + l / 2, w - l, h - l); }
   }
   // The lines are drawn solid on their own sheet, then laid over the picture see-through, so crossings don't come out stronger.
   const net = document.createElement('canvas');
@@ -126,13 +126,13 @@
     if (picked >= 0) frame(box(picked));
     if (keys && document.activeElement === view) frame(box(at));
     if (drag?.far) {
-      const b = box(drag.i); g.fillStyle = '#2a1a0e99'; g.fillRect(...b); if (drag.over >= 0 && drag.over !== drag.i) frame(box(drag.over));
-      const to = [drag.x - drag.dx, drag.y - drag.dy, b[2], b[3]]; g.save(); g.shadowColor = '#2a1a0e99'; g.shadowBlur = 18 * devicePixelRatio; piece(g, small, layout[drag.i], to); g.restore(); frame(to);
+      const b = box(drag.i); g.fillStyle = '#000000b8'; g.fillRect(...b); if (drag.over >= 0 && drag.over !== drag.i) frame(box(drag.over));
+      const to = [drag.x - drag.dx, drag.y - drag.dy, b[2], b[3]]; piece(g, small, layout[drag.i], to); frame(to);
     }
   }
   // darkens what the shuffle will leave alone
   function shade() {
-    const a = $('area').value, inside = a === 'paint' ? null : Shuffle.areas[a](+$('size').value / 100); g.fillStyle = '#21150dad';
+    const a = $('area').value, inside = a === 'paint' ? null : Shuffle.areas[a](+$('size').value / 100); g.fillStyle = '#000000b8';
     for (let i = 0; i < layout.length; i++) { const r = Math.floor(i / cols), c = i % cols; if (!(inside ? inside((c + .5) / cols, (r + .5) / rows, photo.width / photo.height, r, c) : mask[i])) g.fillRect(...box(i)); }
   }
 
@@ -210,8 +210,8 @@
     arrange(lucky() ? whole() : another(), undefined, Math.min(pace(), gap * .9)); // a move always lands before the next one starts
     timer = setTimeout(beat, gap);
   }
-  function stop() { if (!playing) return; playing = false; clearTimeout(timer); $('play').textContent = 'Play loop'; buttons(); draw(); }
-  $('play').onclick = () => { if (playing) return stop(); remember(); playing = true; $('play').textContent = 'Stop loop'; beat(); };
+  function stop() { if (!playing) return; playing = false; clearTimeout(timer); $('play').textContent = 'Play loop'; $('play').dataset.icon = 'play'; buttons(); draw(); }
+  $('play').onclick = () => { if (playing) return stop(); remember(); playing = true; $('play').textContent = 'Stop loop'; $('play').dataset.icon = 'stop'; beat(); };
 
   // ---------- slot machine ----------
   $('spin').onclick = () => {
@@ -238,7 +238,7 @@
   $('speed').oninput = () => { labels(); if (playing) { clearTimeout(timer); timer = setTimeout(beat, Math.max(0, last + $('speed').value * 1000 - performance.now())); } };
   // reels need longer than a glide to read as rolling, until you set a time yourself
   let timed = false; $('move').oninput = () => { timed = true; labels(); };
-  $('motion').onchange = () => { if (!timed) $('move').value = $('motion').value === 'reels' ? 1.6 : .6; labels(); };
+  $('motion').onchange = () => { if (!timed) $('move').value = $('motion').value === 'reels' ? 1.6 : .6; labels(); if (!timed) UI.base('move'); };
   for (const b of $('brush').children) b.onclick = () => { brush = b.dataset.b; for (const o of $('brush').children) o.setAttribute('aria-pressed', o === b); labels(); draw(); };
 
   // ---------- by hand ----------
@@ -287,6 +287,13 @@
     if (!b) return say('This picture is too large for the browser to save. Try a smaller copy.');
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${name}-shuffled.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000);
   }, 'image/png');
+  // The arcade button on Spin, drawn up and pressed: a red dome on a grey base, one letter per pixel.
+  const button = down => Array.from({ length: 16 }, (_, y) => Array.from({ length: 24 }, (_, x) => {
+    const u = (x - 11.5) / 9, v = (y - (down ? 9 : 6)) / (down ? 3.5 : 5.5), side = Math.abs(x - 11.5);
+    if (u * u + v * v < 1) return v < -.35 && u < -.1 && u > -.7 && v > -.8 ? '1' : v > .45 ? '3' : '2';
+    if (!down && y > 6 && y < 13 && side < 9) return '4'; return y > 11 && side < (y === 12 || y === 15 ? 11 : 12) ? 'd' : '.';
+  }).join(''));
+  $('spin').style.setProperty('--up', UI.art(button())); $('spin').style.setProperty('--down', UI.art(button(true)));
   labels();
   window.APP = { take, full, options, get layout() { return layout; }, get playing() { return playing; }, get moving() { return !!moving; }, get mask() { return mask; }, get crop() { return crop; } };
 }

@@ -11,7 +11,7 @@
   // ---------- controls ----------
   const pct = v => Math.round(v * 100) + '%';
   const SL = [['width', 'Beam width', .12, 1, .01, pct], ['power', 'Brightness', .1, 1, .01, pct], ['dist', 'Distance', .3, 1, .01, pct], ['soft', 'Shadow softness', 0, 1, .01, pct], ['room', 'Room light', 0, 1, .01, pct], ['haze', 'Haze in the air', 0, 1, .01, pct], ['grain', 'Surface relief', 0, 1, .01, pct]];
-  $('sliders').innerHTML = SL.map(([k, t, a, b, s]) => `<label class="s">${t}<output id="${k}Out"></output><input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
+  $('sliders').innerHTML = SL.map(([k, t, a, b, s]) => `<label>${t}<output id="${k}Out"></output><input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
   function sync() { for (const [k, , , , , f] of SL) { $(k).value = S[k]; $(k + 'Out').textContent = f(S[k]); } $('dot').style.left = (S.hold[0] * .5 + .5) * 100 + '%'; $('dot').style.top = (S.hold[1] * .5 + .5) * 100 + '%'; for (const b of $('mode').children) b.setAttribute('aria-pressed', (b.dataset.m === 'shapes') === S.shapes); dirty = true; }
   for (const [k] of SL) $(k).addEventListener('input', e => { S[k] = +e.target.value; sync(); });
   $('mode').addEventListener('click', e => { if (e.target.dataset.m) { S.shapes = e.target.dataset.m === 'shapes'; sync(); } });
