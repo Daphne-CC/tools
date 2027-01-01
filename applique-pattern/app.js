@@ -22,13 +22,13 @@
       say('Opening the HEIC photo…', true); const to = await heicReader(); return to({ blob: file, type: 'bitmap' });
     }
   }
-  async function take(file) {
-    if (!file) return; const mine = ++opened; say('');
+  async function take(file, saved) { // saved: a project being opened again
+    if (!file) return; const mine = ++opened; say(''); if (!saved) Projects.leave();
     try {
       const pic = await decode(file); if (mine !== opened) return; say('Tracing the picture…', true); await breathe(); if (mine !== opened) return;
       im = Trace.read(pic); name = (file.name || 'pattern').replace(/\.[^.]+$/, ''); doc = null; past = []; future = []; picked = []; point = cloth = clip = null; stroke = null; sliding = false;
       $('empty').hidden = $('intro').hidden = true; view.hidden = $('bar').hidden = $('strip').hidden = false; $$('.ready').forEach(e => e.hidden = false);
-      find(true); UI.base('colours'); go(1); fit(); say('');
+      if (saved) reopen(saved); else { find(true); UI.base('colours'); go(1); } fit(); say(''); if (!saved) Projects.begin(file);
     } catch (e) {
       if (mine !== opened) return; console.warn(e);
       say(e.message === 'offline' ? 'Opening HEIC photos needs an internet connection the first time. Connect and try again.' : 'That file didn’t open as an image. Try a PNG, JPG or HEIC.');
@@ -310,7 +310,7 @@
   new ResizeObserver(() => { if (doc) cam.mine ? draw() : fit(); }).observe($('stage'));
 
   // ---------- save ----------
-  function download(blob, file) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }
+  const download = (blob, file) => Projects.output(blob, file);
   $('svg').onclick = $('svg2').onclick = () => download(Shapes.svg(doc.w, doc.h, fabOf(doc.bg).hex, doc.fabs, doc.shapes), `${name}.svg`);
   async function save(b, kind, end) {
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = true; say('Making the file…', true); await breathe();
@@ -319,5 +319,16 @@
     for (const k of ['pdf', 'shop', 'cut']) $(k).disabled = false; b.focus({ preventScroll: true });
   }
   $('pdf').onclick = e => save(e.target, 'home', 'pattern.pdf'); $('shop').onclick = e => save(e.target, 'shop', 'print-shop.pdf'); $('cut').onclick = e => save(e.target, 'cut', 'cut-file.svg');
+
+  // ---------- projects ----------
+  const good = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; // a project can come from a file, and these end up in saved SVGs
+  const project = () => doc && { controls: UI.controls(), step, doc: { ...doc, shapes: Shapes.pack(doc.shapes), look: { ...doc.look, a: bytes(doc.look.a) } } };
+  const bytes = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode(...a.subarray(i, i + 8192)); return btoa(s); };
+  function reopen(s) {
+    UI.controls(s.controls); $('several').checked = false; const dyed = l => l.map(f => ({ ...f, hex: good(f.hex) }));
+    doc = { ...s.doc, fabs: dyed(s.doc.fabs), threads: Object.fromEntries(Object.entries(s.doc.threads).map(([k, t]) => [k, t.hex ? { ...t, hex: good(t.hex) } : t])), shapes: Shapes.unpack(s.doc.shapes), look: { ...s.doc.look, list: dyed(s.doc.look.list), a: Uint8Array.from(atob(s.doc.look.a), c => c.charCodeAt(0)) } }; go([1, 2, 3, 4].includes(s.step) ? s.step : 1); const upto = s.controls.upto; if (step > 2 && upto) { $('upto').value = upto; labels(); draw(); }
+  }
+  function small() { const k = 200 / Math.max(doc.w, doc.h), c = document.createElement('canvas'), o = c.getContext('2d'); c.width = Math.round(doc.w * k); c.height = Math.round(doc.h * k); o.scale(k, k); for (const [f, p] of [[doc.bg], ...doc.shapes.map(s => [s.fab, Shapes.path(s.rings)])]) { o.fillStyle = fabOf(f).hex; p ? o.fill(p, 'evenodd') : o.fillRect(0, 0, doc.w, doc.h); } return c; }
+  Projects.tool({ state: project, restore: (s, file) => take(file, s), thumb: small });
   labels(); window.APP = { take, get doc() { return doc; }, get D() { return D; }, get cam() { return cam; }, get picked() { return picked; } };
 }

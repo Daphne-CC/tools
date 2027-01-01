@@ -101,7 +101,8 @@
       im.src = src;
     });
   }
-  const take = async f => { if (!f) return; say(''); const u = URL.createObjectURL(f); await load(u, f.name); URL.revokeObjectURL(u); };
+  const open = async f => { const u = URL.createObjectURL(f), ok = await load(u, f.name); URL.revokeObjectURL(u); return ok; };
+  const take = async f => { if (!f) return; say(''); Projects.leave(); if (await open(f)) Projects.begin(f); };
   $('open').onclick = () => $('file').click();
   $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
   addEventListener('dragover', e => { e.preventDefault(); $('drop').hidden = false; });
@@ -186,16 +187,26 @@
       const blob = await K.png(+$('res').value, $('clear').checked, p => { b.textContent = `Rendering ${Math.round(p * 100)}%`; }), file = `${name}-${S.stitch}.png`;
       if (saver) await saver.save({ filename: file, data: blob });
       else if (hosted) say('Saving isn’t available in this view. Open the page on claude.ai to save.');
-      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }
+      else Projects.output(blob, file);
     } catch (e) { console.error(e); say('The image wasn’t saved. Try again, or pick a smaller size.'); }
     b.disabled = false; b.textContent = 'Save PNG';
   };
 
   // ---------- start; keep work when a new version of the page arrives ----------
+  const good = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; // a project can come from a file, and these end up in the page
+  const project = {
+    state: () => chart && { S, chart: { ...chart, idx: [...chart.idx], fur: null }, fur: Brush.toText(chart.fur), grid, wantK, yarn, ...Object.fromEntries(Object.entries(UI.controls()).filter(([k]) => k === 'res' || k === 'clear')) }, name: () => 'Hare',
+    restore: async (s, file) => {
+      if (!await (file ? open(file) : load(SAMPLE, 'hare.png'))) return; say(''); S = { ...S, ...s.S, floor: good(s.S.floor) }; chart = { ...s.chart, palette: s.chart.palette.map(good), fur: Brush.fromText(s.fur) }; ({ grid, wantK, yarn } = s); UI.controls(s);
+      $('cols').max = Math.max(160, chart.cols); $('cols').value = chart.cols; $('colsOut').textContent = chart.cols; $('info').textContent = $('info').textContent.replace(/^\S+ × \S+/, `${chart.cols} × ${chart.rows}`); sync(); refresh(); K?.set(S); setView('tilt');
+    },
+    thumb: () => { const { cols, rows, idx, palette } = chart, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = cols; c.height = rows; idx.forEach((v, i) => { g.fillStyle = palette[v]; g.fillRect(i % cols, Math.floor(i / cols), 1, 1); }); return c; }
+  };
   const start = async d => {
+    sync(); if (!d?.chart && await Projects.tool(project)) return;
     let sent = null; // pixel art handed over by the Image to pixel art tool
     try { sent = JSON.parse(sessionStorage.getItem('pixel-art')); sessionStorage.removeItem('pixel-art'); } catch {}
-    sync(); if (!sent || !await load(sent.src, sent.name)) await load(SAMPLE, 'hare.png');
+    if (sent && await load(sent.src, sent.name)) Projects.begin(new File([await (await fetch(sent.src)).blob()], `${sent.name}.png`, { type: 'image/png' })); else { await load(SAMPLE, 'hare.png'); Projects.ready(); }
     if (d?.chart) { S = { ...S, ...d.S }; chart = { ...d.chart, fur: Brush.fromText(d.fur) }; raw = null; sync(); refresh(); setView('tilt'); }
   };
   window.claude?.hot?.snapshot?.(() => ({ S, chart: { ...chart, fur: null }, fur: Brush.toText(chart?.fur) }));

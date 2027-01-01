@@ -202,8 +202,13 @@ const Shapes = (() => {
   }
   const where = (a, q, t) => { if (q.length === 2) return [a[0] + (q[0] - a[0]) * t, a[1] + (q[1] - a[1]) * t]; const s = 1 - t, b = [s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t]; return [0, 1].map(i => b[0] * a[i] + b[1] * q[i] + b[2] * q[2 + i] + b[3] * q[4 + i]); };
 
+  // ---------- keeping a drawing ----------
+  // Only the exact curves are kept. The points along them are worked out again, and new shapes never reuse a number.
+  const pack = list => list.map(s => ({ ...s, rings: s.rings.map(r => r.curve ? { at: r.curve.at, to: r.curve.to } : { points: [...r] }) }));
+  const unpack = list => { count = Math.max(count, ...list.map(s => s.id)); return list.map(s => ({ ...s, rings: s.rings.map(r => r.points || Vector.flat(r)) })); };
+
   // ---------- plain SVG ----------
   const n2 = v => +v.toFixed(2), d = (r, dx = 0, dy = 0) => { let s = ''; const add = c => (...p) => { s += c + p.map((v, i) => n2(v + (i % 2 ? dy : dx))).join(' '); }; Vector.walk(r, add('M'), add('L'), add('C')); return s + 'Z'; };
   const markup = (w, h, back, fabs, list) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n<rect width="${w}" height="${h}" fill="${back}"/>\n${list.map(s => `<path fill="${fabs.find(f => f.id === s.fab).hex}" fill-rule="evenodd" d="${s.rings.map(r => d(r)).join('')}"/>`).join('\n')}\n</svg>\n`, svg = (...q) => new Blob([markup(...q)], { type: 'image/svg+xml' });
-  return { fromLabels, outlines, field, whole, bounds, together, path, map, has, brush, pencil, smooth, draw, join, blend, visible, nudge, bend, drop, split, svg, markup, d, copy: s => ({ ...s, id: ++count }) };
+  return { fromLabels, outlines, field, whole, bounds, together, path, map, has, brush, pencil, smooth, draw, join, blend, visible, nudge, bend, drop, split, pack, unpack, svg, markup, d, copy: s => ({ ...s, id: ++count }) };
 })();

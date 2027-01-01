@@ -20,13 +20,15 @@
       say('Opening the HEIC photo…', true); const to = await heicReader(); return to({ blob: file, type: 'bitmap' });
     }
   }
-  async function take(file) {
-    if (!file) return; const mine = ++opened; say('');
+  async function take(file, saved) { // saved: a project being opened again
+    if (!file) return; const mine = ++opened; say(''); if (!saved) Projects.leave();
     try {
       const im = await decode(file); if (mine !== opened) return;
       Crop.close(); stop(); original = photo = im; crop = null; name = (file.name || 'picture').replace(/\.[^.]+$/, ''); say(''); $('empty').hidden = true; view.hidden = false;
       if ($('square').checked) { const wide = im.width >= im.height, few = Math.min($('rows').value, $('cols').value); $(wide ? 'rows' : 'cols').value = few; match(wide ? 'rows' : 'cols'); }
-      cut(); UI.base('rows', 'cols');
+      if (saved) { UI.controls(saved.controls); if (saved.crop) { crop = saved.crop; trim(); } }
+      cut(); UI.base('rows', 'cols'); if (!saved) return void Projects.begin(file);
+      if (saved.layout.length === layout.length) { layout = saved.layout; mask = saved.mask; labels(); buttons(); draw(); }
     } catch (e) {
       if (mine !== opened) return; console.warn(e);
       say(e.message === 'offline' ? 'Opening HEIC photos needs an internet connection the first time. Connect and try again.' : 'That file didn’t open as an image. Try a PNG, JPG or HEIC.');
@@ -40,12 +42,13 @@
   addEventListener('paste', e => take([...e.clipboardData.files][0]));
 
   // ---------- crop ----------
+  function trim() { const r = crop; photo = document.createElement('canvas'); photo.width = r.w; photo.height = r.h; photo.getContext('2d').drawImage(original, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h); }
   $('cropButton').onclick = () => {
     stop(); halt(); clearHint(); drag = null; say(''); draw(); view.hidden = true;
     Crop.open(original, crop, r => {
       view.hidden = false; $('cropButton').focus({ preventScroll: true }); const c = crop || { x: 0, y: 0, w: original.width, h: original.height };
       if (!r || ['x', 'y', 'w', 'h'].every(k => r[k] === c[k])) return fit(); // nothing changed, so keep the arrangement
-      crop = r; photo = document.createElement('canvas'); photo.width = r.w; photo.height = r.h; photo.getContext('2d').drawImage(original, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+      crop = r; trim();
       if ($('square').checked) match('rows'); cut();
     });
   };
@@ -285,7 +288,7 @@
   }
   $('save').onclick = () => full().toBlob(b => {
     if (!b) return say('This picture is too large for the browser to save. Try a smaller copy.');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${name}-shuffled.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000);
+    Projects.output(b, `${name}-shuffled.png`);
   }, 'image/png');
   // The arcade button on Spin, drawn up and pressed: a red dome on a grey base, one letter per pixel.
   const button = down => Array.from({ length: 16 }, (_, y) => Array.from({ length: 24 }, (_, x) => {
@@ -295,5 +298,6 @@
   }).join(''));
   $('spin').style.setProperty('--up', UI.art(button())); $('spin').style.setProperty('--down', UI.art(button(true)));
   labels();
+  Projects.tool({ state: () => photo && { controls: UI.controls(), crop, layout, mask }, restore: (s, file) => take(file, s), thumb: () => view });
   window.APP = { take, full, options, get layout() { return layout; }, get playing() { return playing; }, get moving() { return !!moving; }, get mask() { return mask; }, get crop() { return crop; } };
 }

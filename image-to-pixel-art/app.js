@@ -18,11 +18,11 @@
       say('Opening the HEIC photo…', true); const to = await heicReader(); return to({ blob: file, type: 'bitmap' });
     }
   }
-  async function take(file) {
-    if (!file) return; const mine = ++turn; say('');
+  async function take(file, saved) { // saved: a project being opened again
+    if (!file) return; const mine = ++turn; say(''); if (!saved) Projects.leave();
     try {
       const im = await decode(file); if (mine !== turn) return;
-      photo = im; name = (file.name || 'pixel-art').replace(/\.[^.]+$/, ''); say(''); $('empty').hidden = true; $('view').hidden = false; make();
+      photo = im; name = (file.name || 'pixel-art').replace(/\.[^.]+$/, ''); say(''); $('empty').hidden = true; $('view').hidden = false; if (saved) UI.controls(saved.controls); make(); if (!saved) Projects.begin(file);
     } catch (e) {
       if (mine !== turn) return; console.warn(e);
       say(e.message === 'offline' ? 'Opening HEIC photos needs an internet connection the first time. Connect and try again.' : 'That file didn’t open as an image. Try a PNG, JPG or HEIC.');
@@ -47,10 +47,12 @@
   labels();
 
   // ---------- use ----------
-  $('save').onclick = () => $('view').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${name}-pixel-art.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); }, 'image/png');
-  $('knit').onclick = () => {
+  $('save').onclick = () => $('view').toBlob(b => Projects.output(b, `${name}-pixel-art.png`), 'image/png');
+  $('knit').onclick = async () => {
+    await Projects.leave();
     try { sessionStorage.setItem('pixel-art', JSON.stringify({ name, src: $('view').toDataURL('image/png') })); location.href = '../pixel-to-knit/index.html'; }
     catch { say('This browser blocked the hand-over. Save the PNG and open it in Pixel to knit instead.'); }
   };
+  Projects.tool({ state: () => art && { controls: UI.controls() }, restore: (s, file) => take(file, s), thumb: () => $('view') });
   window.APP = { take, get art() { return art; } };
 }

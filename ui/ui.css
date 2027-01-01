@@ -67,6 +67,27 @@ button.main{--e:var(--ink);background:var(--ink);color:var(--onink)}
 button.danger{--e:var(--rust);color:var(--rust)}
 button:disabled,button:disabled:active{--e:transparent;color:var(--dim);cursor:default;background:linear-gradient(var(--ground),var(--ground)) center/calc(100% - 8px) calc(100% - 8px) no-repeat,repeating-conic-gradient(var(--edge) 0 25%,var(--ground) 0 50%) 0 0/4px 4px}
 
+a.button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;margin:2px;padding:0 12px;--e:var(--edge);box-shadow:0 -2px var(--e),0 2px var(--e),-2px 0 var(--e),2px 0 var(--e);background:var(--ground);font:500 15px/20px var(--control);text-decoration:none;white-space:nowrap}
+a.button.main{--e:var(--ink);background:var(--ink);color:var(--onink)}
+
+/* ---------- projects ---------- */
+input[type=text]{min-height:36px;padding:0 6px;border:0;border-bottom:2px solid var(--edge);background:none;text-overflow:ellipsis}
+input[type=text]:disabled{border-color:var(--quiet)}
+#project{padding-bottom:10px;gap:8px 12px}
+#project input{flex:1 0 calc(100% - 4px);margin:0 2px}
+#project button,#project a{flex:1 1 0}
+#project .status{font:400 12px/16px var(--mono)}
+dialog{width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:2px solid var(--ink);background:var(--ground);color:var(--ink);overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:repeating-conic-gradient(#000 0 25%,#000a 0 50%) 0 0/4px 4px}
+dialog header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px 10px 20px;border-bottom:1px solid var(--rule);background:var(--ground)}
+dialog h2{margin:0;font:500 15px/20px var(--control);overflow-wrap:anywhere}
+dialog h3{margin:0;padding:18px 20px 8px;font:400 42px/42px var(--small-sign);border-bottom:1px solid var(--quiet)}
+dialog p{margin:0;padding:14px 20px;color:var(--dim)}
+dialog .files>li{grid-template-columns:minmax(0,1fr) auto}
+dialog.wide{width:fit-content;min-width:min(320px,calc(100vw - 24px))}
+dialog img{display:block;max-width:100%;max-height:calc(100dvh - 100px);margin:0 auto;background:var(--dither) var(--well)}
+@media(max-width:640px){dialog .files>li{grid-template-columns:minmax(0,1fr)}dialog .files div{flex-wrap:wrap}}
+
 /* joined buttons with one answer */
 .seg{display:flex;gap:2px;background:var(--e)}
 .seg button{flex:1 1 auto;margin:0;box-shadow:none;padding:0 10px}
@@ -141,7 +162,7 @@ aside label.check{grid-template-columns:minmax(0,1fr) auto;cursor:pointer}
 @media(hover:hover){
 #nav a:not([aria-current]):hover{background:var(--hover)}
 button:not(:disabled):not(:active):hover{--e:var(--ink);background:var(--hover)}
-button.main:not(:disabled):hover,#strip button.main:not(:disabled):hover{--e:var(--lilac);background:var(--lilac);color:var(--onink)}
+a.button:hover{--e:var(--ink);background:var(--hover)}a.button.main:hover,button.main:not(:disabled):hover,#strip button.main:not(:disabled):hover{--e:var(--lilac);background:var(--lilac);color:var(--onink)}
 button.danger:not(:disabled):not(:active):hover{--e:var(--rust);background:var(--rust);color:var(--onink)}
 .seg button[aria-pressed=true]:not(:active):hover{background:var(--ink);color:var(--onink)}
 #strip button:not(:disabled):not(.main):hover{background:var(--ink);color:var(--onink)}
@@ -154,9 +175,9 @@ output:hover,select:hover,.list input[type=text]:hover{background-color:var(--ho
 @media(pointer:coarse){
 .mouse{display:none!important}
 #nav a{min-height:44px}
-button,select,input[type=number],.list input[type=text]{min-height:44px}
+button,a.button,select,input[type=number],input[type=text]{min-height:44px}
 input[type=range]{height:44px}
-output,select,input[type=number],.list input[type=text]{font-size:16px}
+output,select,input[type=number],input[type=text]{font-size:16px}
 output{min-height:40px;padding-block:11px}
 aside label{min-height:60px}
 .swatches button{width:40px;height:40px}.list button{min-width:44px}

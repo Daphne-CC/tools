@@ -109,13 +109,14 @@
     photo = canvas; map = m; soften(); B?.load(canvas, m); fine = 1; slow = 0; const n = (c, one, many) => `${c} ${c === 1 ? one : many}`;
     $('found').textContent = `Found ${n(m.planes.length, 'flat plane', 'flat planes')} and ${n(m.shapes, 'rounded shape', 'rounded shapes')}.${m.label.includes(98) ? ' The far background is out of the light’s reach.' : ''}`; layout(); $('save').disabled = false;
   }
-  async function take(file) {
-    if (!file) return; const mine = ++turn;
+  const packed = est => new Blob([Uint32Array.of(est.w, est.h), est.d]), unpacked = async b => { const [w, h] = new Uint32Array(await b.slice(0, 8).arrayBuffer()); return { w, h, d: new Float32Array(await b.slice(8).arrayBuffer()) }; };
+  async function take(file, saved, depth) { // saved: a project being opened again, with the depth worked out the first time
+    if (!file) return; const mine = ++turn; if (!saved) Projects.leave();
     try {
       say('Opening the picture…', true); const im = await decode(file); if (mine !== turn) return;
       const c = fitted(im, Math.min(2400, B?.max || 2400)); say('Working out the shapes…', true);
-      const est = await Depth.read(fitted(c, 1024), p => { if (mine === turn) say(p < 1 ? `Getting the 3D model ready, first time only: ${Math.round(p * 100)}%` : 'Working out the shapes…', true); });
-      if (mine !== turn) return; show(c, est); name = (file.name || 'photo').replace(/\.[^.]+$/, ''); played = true; say('');
+      const est = depth ? await unpacked(depth) : await Depth.read(fitted(c, 1024), p => { if (mine === turn) say(p < 1 ? `Getting the 3D model ready, first time only: ${Math.round(p * 100)}%` : 'Working out the shapes…', true); });
+      if (mine !== turn) return; const keep = packed(est); show(c, est); name = (file.name || 'photo').replace(/\.[^.]+$/, ''); played = true; say(''); if (saved) again(saved); else Projects.begin(file, { 'depth.bin': keep });
     } catch (e) {
       if (mine !== turn) return; console.warn(e);
       say(e.unread ? 'That file didn’t open as an image. Try a PNG, JPG, WebP or HEIC.' : 'The part that reads 3D shapes didn’t load. It needs internet the first time. Check your connection and try again.');
@@ -129,8 +130,16 @@
   addEventListener('paste', e => take([...e.clipboardData.files][0]));
 
   function still(w = photo.width, h = photo.height) { C.width = w; C.height = h; const q = pose(); for (let i = 0; i < 24; i++) B.draw(q, i); return new Promise(r => C.toBlob(r, 'image/png')).finally(() => { dirty = true; }); }
-  $('save').onclick = async () => { const b = await still(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${name}-light-beam.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); };
+  $('save').onclick = async () => Projects.output(await still(), `${name}-light-beam.png`);
 
-  sync(); { const d = demoScene(); show(d.canvas, d.est, d.far); }
+  // ---------- projects ----------
+  function again(s) { Object.assign(S, s.S); if (s.aim) { played = glide = false; [aim.u, aim.v] = [aim.tu, aim.tv] = s.aim; } sync(); }
+  const demo = () => { const d = demoScene(); show(d.canvas, d.est, d.far); };
+  sync(); if (!Projects.wanted) demo();
+  Projects.tool({
+    state: () => map && { S, aim: Projects.current && !played ? [aim.u, aim.v] : null }, name: () => 'Still life',
+    restore: async (s, file, work) => { if (file) return take(file, s, work['depth.bin']); demo(); again(s); },
+    thumb: () => { if (!B) return photo; B.draw(pose(), 0); dirty = true; return C; }
+  }).then(done => { if (!done) { if (!map) demo(); Projects.ready(); } });
   window.APP = { S, aim, B, take, show, sync, still, get map() { return map; }, look(u, v) { played = false; aim.u = aim.tu = u; aim.v = aim.tv = v; size(); const q = pose(); for (let i = 0; i < 24; i++) B.draw(q, i); } };
 }

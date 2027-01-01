@@ -19,6 +19,8 @@ window.UI = (() => {
     print: '............/...XXXXXX.../...X....X.../...X....X.../.XXXXXXXXXX./.XXXXXXXX.X./.XXXXXXXXXX./.X.XXXXXX.X./.XXX....XXX./...X....X.../...XXXXXX.../............',
     cut: '............/.XX......XX./.XX.....XX../..XX...XX.../...XX.XX..../....XXX...../....XXX...../.XXX.XXX..../.X.X..X.XXX./.XXX..X...X./......XXXXX./............',
     eye: '............/............/...XXXXXX.../..XX....XX../.XX..XX..XX./.X..XXXX..X./.X..XXXX..X./.XX..XX..XX./..XX....XX../...XXXXXX.../............/............',
+    folder: '............/............/.XXXXX....../.X....X...../.X.....XXXX./.X........X./.X........X./.X........X./.X........X./.XXXXXXXXXX./............/............',
+    frames: '............/..XXXXXX..../..X....XX.../..X....XXX../..X......X../..X.XXXX.X../..X......X../..X.XXXX.X../..X......X../..X......X../..XXXXXXXX../............',
     close: '............/.XX......XX./.XXX....XXX./..XXX..XXX../...XXXXXX.../....XXXX..../....XXXX..../...XXXXXX.../..XXX..XXX../.XXX....XXX./.XX......XX./............'
   };
   // rows of letters in, a picture for CSS out. Runs of one colour become one shape
@@ -37,7 +39,7 @@ window.UI = (() => {
     bar.setAttribute('aria-label', 'Tools'); // index.html is spelled out so the links also work when opened straight from disk
     const link = (folder, ...kids) => { const a = make('a', { href: `${root}${folder ? folder + '/' : ''}index.html` }, ...kids); if (folder === here) a.setAttribute('aria-current', 'page'); return a; };
     const mark = link('', 'Tools'); mark.className = 'mark'; mark.removeAttribute('aria-current');
-    bar.replaceChildren(mark, link('', 'All tools'), ...window.TOOLS.map(t => link(t.folder, sprite(t.folder), t.name)));
+    bar.replaceChildren(mark, link('', 'All tools'), link('projects', 'Projects'), ...window.TOOLS.map(t => link(t.folder, sprite(t.folder), t.name)));
     const on = bar.querySelector('[aria-current]'); if (here && on) bar.scrollLeft = on.offsetLeft - 20;
   }
 
@@ -69,8 +71,12 @@ window.UI = (() => {
   // "This is the new normal": call it when the tool itself moves a slider, so the row doesn't count as changed by you.
   const base = (...ids) => started.then(() => rows.forEach(r => { if (ids.includes(r.range.id)) { r.start = r.range.value; paint(r); } }));
 
+  // Every setting in the controls by its id, to keep with a project. Give them back to put them as they were.
+  const settings = () => [...document.querySelectorAll('aside input[id]:not([type=file]),aside select[id]')].filter(e => !e.closest('#project'));
+  function controls(to) { if (!to) return Object.fromEntries(settings().map(e => [e.id, e.type === 'checkbox' ? e.checked : e.value])); for (const e of settings()) if (e.id in to) { if (e.type === 'checkbox') e.checked = !!to[e.id]; else e.value = to[e.id]; } rows.forEach(paint); }
+
   // On phones the page scrolls, not the panel. Brings the first control back under the pinned picture.
   const top = () => { const s = document.getElementById('stage'), a = document.querySelector('aside'); if (getComputedStyle(s).position === 'sticky' && a.getBoundingClientRect().top < s.getBoundingClientRect().bottom - 1) a.scrollIntoView(); };
   const touch = matchMedia('(pointer:coarse)');
-  return { art, sprite, nav, base, top, get touch() { return touch.matches; }, words: s => touch.matches ? s.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap') : s };
+  return { art, sprite, nav, base, controls, top, get touch() { return touch.matches; }, words: s => touch.matches ? s.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap') : s };
 })();

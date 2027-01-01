@@ -16,11 +16,21 @@ Light beam estimates depth with [Depth Anything V2 Small](https://huggingface.co
 Applique pattern also comes as a [Claude skill](applique-pattern/SKILL.md) with its own Python script. The browser tool doesn't need it.
 Photos stay on your device.
 
+## Projects
+
+Opening a picture in any tool starts a project. It keeps the picture, your settings and edits, and every PNG, SVG or PDF you save, and it saves itself as you work. [Projects](projects) lists them all, to open and carry on, copy, rename, back up or delete.
+
+Projects are stored by the browser on your device, not in this repository. Each browser and device has its own, and clearing site data deletes them. **Back up** makes a normal zip with the input, output and working files in folders. **Open a backup** brings it back, on any device.
+
 ## Add a tool
 
 1. Make a folder for it with its own `index.html` and a cover picture. Copying `image-to-pixel-art/index.html` is the quickest start.
 2. Add an entry to `tools.js`, with a 16 × 16 sprite drawn in letters. The menu and the top bar pick it up from there.
 3. Add a row to the table above.
+4. To keep projects, load `ui/projects.js` and call these:
+   - `Projects.tool({ state, restore, thumb })` once at the start. `state()` gives everything needed to carry on as plain JSON, or null if nothing is open. `restore(state, file)` puts it back. `thumb()` gives a canvas for the preview. `UI.controls()` reads all the settings, and `UI.controls(saved)` puts them back.
+   - `Projects.leave()` before another picture is opened, and `Projects.begin(file)` once it is open.
+   - `Projects.output(blob, name)` to save a file. It downloads it and keeps it in the project.
 
 ## The look
 
